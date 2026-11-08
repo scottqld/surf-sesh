@@ -1223,6 +1223,14 @@
         <button onclick="signOut()" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 14px;color:var(--text);font-family:'DM Mono',monospace;font-size:11px;letter-spacing:1px;cursor:pointer;">SIGN OUT</button>
       </div>
 
+      <div class="section-label">HOME BREAK</div>
+      <div style="margin:0 20px 20px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;">
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);line-height:1.5;margin-bottom:10px;">Your home break — the app opens to it, until you tap another. Leave on auto-pick to open to the best break of the day.</div>
+        <select id="homeBreakSelect" onchange="setHomeBreak(this.value)"
+          style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;cursor:pointer;appearance:none;">
+        </select>
+      </div>
+
       <div class="section-label">ACTIVE NOTIFICATIONS</div>
       <div id="activeNotifs" style="margin:0 20px 20px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;font-family:'DM Mono',monospace;font-size:11px;color:var(--text);line-height:1.6;"></div>
 
@@ -1456,7 +1464,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '16.7';
+const APP_VERSION = '16.8';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -4191,7 +4199,9 @@ function renderAll(data) {
   // Jump to the recommended break on first load and when going live after a
   // night-mode session — but never override a break the user picked themselves.
   const bestIdx = updateBreakIndicators(data.forecast);
-  const initialBreak = (!_userPickedBreak && (!_hasLoaded || _wasNightLoad)) ? bestIdx : currentBreak;
+  const homeIdx = homeBreakIdx();
+  const autoIdx = homeIdx >= 0 ? homeIdx : bestIdx;   // home break wins over best-of-day
+  const initialBreak = (!_userPickedBreak && (!_hasLoaded || _wasNightLoad)) ? autoIdx : currentBreak;
   _hasLoaded = true;
   _lastLoadAt = Date.now();
   _wasNightLoad = false;
@@ -5038,7 +5048,9 @@ async function loadNightMode() {
 
     // First load jumps to the best break (scored on tomorrow at night), same as day mode
     const bestIdxNm = updateBreakIndicators(data.forecast);
-    const initialBreakNm = (_hasLoaded || _userPickedBreak) ? currentBreak : bestIdxNm;
+    const homeIdxNm = homeBreakIdx();
+    const autoIdxNm = homeIdxNm >= 0 ? homeIdxNm : bestIdxNm;   // home break wins over best-of-day
+    const initialBreakNm = (_hasLoaded || _userPickedBreak) ? currentBreak : autoIdxNm;
     _hasLoaded = true;
     _lastLoadAt = Date.now();
 
@@ -5205,7 +5217,7 @@ function onAuthSuccess(token, name) {
 // device the user signs into and survive a reinstall or a new origin. localStorage
 // is only a cache. Every call fails soft: against an older backend without the
 // /settings endpoint the app simply runs off localStorage as before.
-function _userSettingKeys() { return [BOARDS_STORE_KEY, ALERT_STORE_KEY, 'notifHour', 'nightlyHour', CALIB_KEY]; }
+function _userSettingKeys() { return [BOARDS_STORE_KEY, ALERT_STORE_KEY, 'notifHour', 'nightlyHour', CALIB_KEY, HOME_BREAK_KEY]; }
 
 let _settingsSyncTimer = null;
 function pushUserSettings() {
@@ -5261,7 +5273,33 @@ function _applySettingsToUI() {
     const gh = document.getElementById('nightlyHourSelect'); if (gh) fillHourSelect(gh, localStorage.getItem('nightlyHour') ?? 19);
   } catch {}
   try { if (typeof renderActiveNotifications === 'function') renderActiveNotifications(); } catch {}
+  try { renderHomeBreakSelect(); } catch {}
+  // Apply a home break pulled from the server (fresh device), unless the user has
+  // already navigated this session.
+  try { const hi = homeBreakIdx(); if (hi >= 0 && !_userPickedBreak && cachedData) setBreak(hi); } catch {}
   try { if (typeof cachedData !== 'undefined' && cachedData && typeof setBreak === 'function') setBreak(currentBreak); } catch {}
+}
+
+// ─── HOME BREAK ──────────────────────────────────────────────────────────────
+// The user's default break: the app opens to it (until they tap another break),
+// in place of the auto-picked best break. Stored as a synced user setting, so it
+// follows the account across devices. Empty = auto-pick the best break.
+const HOME_BREAK_KEY = 'surfsesh_home_break_v1';
+function getHomeBreak() { try { return localStorage.getItem(HOME_BREAK_KEY) || ''; } catch { return ''; } }
+function homeBreakIdx() { const n = getHomeBreak(); return n ? BREAKS.findIndex(b => b.name === n) : -1; }
+function setHomeBreak(name) {
+  try { name ? localStorage.setItem(HOME_BREAK_KEY, name) : localStorage.removeItem(HOME_BREAK_KEY); } catch {}
+  pushUserSettings();
+  renderHomeBreakSelect();
+  const idx = homeBreakIdx();
+  if (idx >= 0 && typeof cachedData !== 'undefined' && cachedData) setBreak(idx); // jump to it now
+}
+function renderHomeBreakSelect() {
+  const sel = document.getElementById('homeBreakSelect');
+  if (!sel) return;
+  const cur = getHomeBreak();
+  sel.innerHTML = '<option value="">— Auto-pick best break —</option>' +
+    BREAKS.map(b => `<option value="${b.name.replace(/"/g, '&quot;')}"${b.name === cur ? ' selected' : ''}>${b.name}</option>`).join('');
 }
 
 function closeLock() {
@@ -6978,6 +7016,7 @@ function switchTab(tab) {
     renderProfile();
     initAlertSettings();
     renderBoardsManager();
+    renderHomeBreakSelect();
     renderActiveNotifications();
   }
   if (tab === 'insights') renderInsights();
@@ -7040,6 +7079,10 @@ hydrateUserSettings();
 
 // Render the selector chips immediately (scores fill in once data loads)
 renderBreakChips();
+
+// Open to the home break by default (the load-time auto-select also prefers it;
+// setting it here too makes it hold regardless of the day/night load timing).
+{ const _hi = homeBreakIdx(); if (_hi >= 0) currentBreak = _hi; }
 
 // Initial load — always fetch, but night mode only renders future day forecasts
 if (isActiveHours()) {
