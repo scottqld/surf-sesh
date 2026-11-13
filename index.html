@@ -889,6 +889,8 @@
     background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
     padding: 5px 4px; display: flex; flex-direction: column; align-items: center; gap: 1px;
   }
+  .intraday-slot-now { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--surface); }
+  .intraday-slot-now .intraday-time { color: var(--accent); font-weight: 700; letter-spacing: 0.5px; }
   .intraday-time { font-family: 'DM Mono', monospace; font-size: 9px; color: var(--muted); }
   .intraday-score { font-family: 'Bebas Neue', sans-serif; font-size: 22px; line-height: 1; }
   .intraday-wind { font-family: 'DM Mono', monospace; font-size: 9px; line-height: 1; }
@@ -896,6 +898,21 @@
   .intraday-tag { font-size: 7px; color: var(--muted); opacity: 0.7; margin-right: 1px; }
   .intraday-kmh { font-family: 'DM Mono', monospace; font-size: 8px; color: var(--muted); }
   .intraday-surf { font-family: 'Bebas Neue', sans-serif; font-size: 15px; color: var(--accent); line-height: 1; }
+
+  /* WIND TREND (planner) */
+  .wind-trend-sub { font-family: 'DM Mono', monospace; font-size: 8px; color: var(--muted); padding: 0 20px 6px; }
+  .wind-trend-scroll { display: flex; gap: 6px; overflow-x: auto; padding: 0 20px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .wind-trend-scroll::-webkit-scrollbar { display: none; }
+  .wind-trend-day { flex: 0 0 auto; min-width: 66px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 7px 5px 6px; text-align: center; }
+  .wind-trend-day-now { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .wind-trend-daylbl { font-family: 'DM Mono', monospace; font-size: 9px; color: var(--text); letter-spacing: 0.5px; margin-bottom: 5px; line-height: 1.15; }
+  .wind-trend-day-now .wind-trend-daylbl { color: var(--accent); font-weight: 700; }
+  .wind-trend-date { font-size: 7px; color: var(--muted); }
+  .wind-trend-slot { display: flex; align-items: center; gap: 3px; padding: 1px 0; }
+  .wind-trend-slotlbl { font-family: 'DM Mono', monospace; font-size: 7px; color: var(--muted); width: 18px; text-align: left; flex-shrink: 0; }
+  .wind-trend-dir { font-family: 'DM Mono', monospace; font-size: 8px; flex: 1; text-align: left; }
+  .wind-trend-kmh { font-family: 'DM Mono', monospace; font-size: 8px; color: var(--muted); min-width: 13px; text-align: right; }
+  .wind-trend-empty { font-family: 'DM Mono', monospace; font-size: 9px; color: var(--muted); padding: 10px 20px; }
 
   /* TAB BAR */
   .tab-bar {
@@ -1125,6 +1142,8 @@
       <canvas id="swellChart"></canvas>
       <div class="chart-labels" id="chartLabels"></div>
     </div>
+    <div class="section-label">WIND TREND — 7 DAYS</div>
+    <div id="windTrend"></div>
     <div class="section-label" id="tideLabel">TIDES — NOOSA HEAD</div>
     <div style="display:flex;gap:8px;padding:0 20px 8px;">
       <button id="btnNoosa" class="station-btn active" onclick="setStation('noosa')" style="font-size:10px;padding:4px 10px;">Noosa</button>
@@ -1163,7 +1182,7 @@
           </div>
         </div>
         <div style="margin-bottom:14px;" id="logRowRating">
-          <div class="condition-label" style="margin-bottom:8px;">YOUR RATING</div>
+          <div class="condition-label" id="logRatingLabel" style="margin-bottom:8px;">YOUR RATING</div>
           <div id="logScorePicker" style="display:flex;gap:4px;"></div>
         </div>
         <div style="margin-bottom:14px;" id="logRowBoard">
@@ -1189,6 +1208,10 @@
         <div style="margin-bottom:14px;">
           <div class="condition-label" style="margin-bottom:8px;">SIZE <span style="opacity:0.5;">(ft, optional)</span></div>
           <div id="logSizePicker" style="display:flex;gap:6px;"></div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <div class="condition-label" style="margin-bottom:8px;">SURFACE <span style="opacity:0.5;">(auto by default)</span></div>
+          <div id="logCondPicker" style="display:flex;gap:6px;"></div>
         </div>
         <div style="margin-bottom:16px;">
           <div class="condition-label" style="margin-bottom:6px;">NOTE <span style="opacity:0.5;">(optional)</span></div>
@@ -1464,7 +1487,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '16.8';
+const APP_VERSION = '18.2';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -1546,7 +1569,7 @@ let BREAKS = [
     tide: { ideal: 'mid-high', avoid: 'low' }, sizeCap: 9, exposure: 0.90, benefitsFromPeriod: true,
     ideal:      { swellDirs: ['E','ESE','ENE'],       windDirs: ['W','WSW','WNW','SW'],            swellMin: 0.7, swellMax: 1.2, periodMin: 8  },
     acceptable: { swellDirs: ['SE','NE'],             windDirs: ['NW','SSW'],                      swellMin: 0.3, swellMax: 1.5, periodMin: 6  },
-    avoid:      { swellDirs: ['N','NW','S','SW'],     windDirs: ['NE','ENE','E','ESE','SE','N','S'], swellMin: 0, swellMax: 9,   periodMin: 0, windPenalty: 3 },
+    avoid:      { swellDirs: ['N','NW','S','SW'],     windDirs: ['N','NNE','NE','ENE','E','ESE','SE','S'], swellMin: 0, swellMax: 9,   periodMin: 0, windPenalty: 3 },
   },
   {
     name: 'Castaways Beach', subtitle: 'Castaways', region: 'Castaways Beach',
@@ -1554,7 +1577,7 @@ let BREAKS = [
     tide: { ideal: 'mid-high', avoid: 'low' }, sizeCap: 9, exposure: 0.88, benefitsFromPeriod: true,
     ideal:      { swellDirs: ['E','ESE','ENE'],       windDirs: ['W','WSW','WNW','SW'],            swellMin: 0.7, swellMax: 1.2, periodMin: 8  },
     acceptable: { swellDirs: ['SE','NE'],             windDirs: ['NW','SSW'],                      swellMin: 0.3, swellMax: 1.5, periodMin: 6  },
-    avoid:      { swellDirs: ['N','NW','S','SW'],     windDirs: ['NE','ENE','E','ESE','SE','N','S'], swellMin: 0, swellMax: 9,   periodMin: 0, windPenalty: 3 },
+    avoid:      { swellDirs: ['N','NW','S','SW'],     windDirs: ['N','NNE','NE','ENE','E','ESE','SE','S'], swellMin: 0, swellMax: 9,   periodMin: 0, windPenalty: 3 },
   },
   {
     name: 'Double Island', subtitle: 'Double Is.', region: 'Double Island',
@@ -1706,7 +1729,9 @@ function selectForecastTab(tabIdx) {
   const windSpeed = extractWindSpeed(day.winds || '');
   const b  = BREAKS[currentBreak];
   const fc = { forecasts: [day], ...dayScoreAux(forecast, realDayIdx) };
-  const score = b ? scoreBreak(b, fc) : null;
+  // Day rating = peak of the THROUGH THE DAY row (live "now" today), so the big
+  // number always matches the row below it rather than the BOM day summary.
+  const score = dayBreakScore(realDayIdx, b, fc);
   const dow   = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'][getBrisbaneNow(realDayIdx).getUTCDay()];
   const labelStr   = realDayIdx === 0 ? 'TODAY' : realDayIdx === 1 ? 'TOMORROW' : dow;
   const sublabelStr = (day.day || '')
@@ -1811,9 +1836,9 @@ function selectForecastTab(tabIdx) {
 function updateChipScoresForDay(realDayIdx, day, forecast) {
   if (!forecast || !day) return;
   const liveToday = realDayIdx === 0 && isActiveHours();
-  const scoreFor  = b => liveToday
-    ? scoreBreak(b, forecast, true)
-    : scoreBreak(b, { forecasts: [day], ...dayScoreAux(forecast, realDayIdx) });
+  // Same canonical per-break/day score the panel badge uses, so each chip's
+  // number matches that break's THROUGH THE DAY row (live "now" today, else peak).
+  const scoreFor  = b => dayBreakScore(realDayIdx, b, { forecasts: [day], ...dayScoreAux(forecast, realDayIdx) });
 
   let bestScore = -1, bestIdx = -1;
   const scores = BREAKS.map((b, i) => {
@@ -1906,6 +1931,126 @@ function tidesGridHTML(tides) {
 }
 
 /**
+ * Synthetic per-hour forecast (Open-Meteo hourly swell + wind + tide) for one
+ * Brisbane hour — the single source of truth scored by the THROUGH THE DAY
+ * timeline, the per-hour day scores, AND the live break-name rating, so they all
+ * agree. Returns null when the hourly swell/wind data for that hour isn't loaded.
+ * `liveWind`: for the current slot today (active hours), swap in the observed AWS
+ * wind the NOW card shows, so "right now" reflects the real wind, not a forecast.
+ */
+function hourlyForecastFor(realDayIdx, hr, b, liveWind = false) {
+  const sw   = cachedData?.swell?.hourly;
+  const wind = _windOutlook;
+  if (!b || !sw?.time || !wind?.time) return null;
+  const dayStr = getBrisbaneDateStr(realDayIdx);
+  const tStr   = `${dayStr}T${String(hr).padStart(2, '0')}:00`;
+  const si     = sw.time.indexOf(tStr);
+  const wi     = wind.time.indexOf(tStr);
+  const waveH  = si >= 0 ? sw.wave_height?.[si] : null;
+  let   wDir   = wi >= 0 && wind.wind_direction_10m ? degToCompass(wind.wind_direction_10m[wi]) : null;
+  let   wKmh   = wi >= 0 && wind.wind_speed_10m?.[wi] != null ? Math.round(wind.wind_speed_10m[wi]) : null;
+  if (liveWind && isActiveHours()) {
+    const obs = cachedData?.wind;
+    if (obs && !obs.error && obs.wind_dir) { wDir = obs.wind_dir; if (obs.wind_kmh != null) wKmh = Math.round(obs.wind_kmh); }
+  }
+  if (waveH == null || !wDir) return null;           // need both to score the hour
+  const per   = si >= 0 ? sw.wave_period?.[si] : null;
+  const swDir = si >= 0 && sw.wave_direction ? degToCompass(sw.wave_direction[si]) : null;
+  return {
+    forecasts: [{ swell: `${waveH.toFixed(1)}m`, winds: `${wDir} ${wKmh != null ? wKmh + ' km/h' : ''}`, seas: '' }],
+    _swellDir: swDir, _period: per, _tide: tideAtHour(realDayIdx, hr),
+  };
+}
+
+/**
+ * Timeline slot (2-hourly grid 6,8,…,18) whose window contains the current
+ * Brisbane hour, clamped to the shown range. The live break-name score reads
+ * this slot so the hero number equals the visible "now" cell in THROUGH THE DAY.
+ */
+function nowSlotHour() {
+  const hr = getBrisbaneHour();
+  const slots = [6, 8, 10, 12, 14, 16, 18];
+  if (hr < slots[0]) return slots[0];
+  for (let i = slots.length - 1; i >= 0; i--) if (hr >= slots[i]) return slots[i];
+  return slots[0];
+}
+
+/**
+ * Canonical "right now" score for a break — the current THROUGH THE DAY slot
+ * scored from the hourly swell pipeline + live wind, so the break-name rating,
+ * the best-break banner and the explain sheet all match the timeline instead of
+ * the single all-day BOM text. Falls back to the BOM-text live score before the
+ * hourly swell/wind outlook has loaded. Also refreshes forecast._scoringHeight
+ * (used for the Flat/Poor label) to stay in step.
+ */
+function liveBreakScore(b, applyCalib = true) {
+  if (!b) return null;
+  const fc = hourlyForecastFor(0, nowSlotHour(), b, true);
+  if (fc) {
+    const s = scoreBreak(b, fc, true, applyCalib);
+    if (cachedData?.forecast) cachedData.forecast._scoringHeight = fc._scoringHeight;
+    return s;
+  }
+  return cachedData ? scoreBreak(b, cachedData.forecast, true, applyCalib) : null;
+}
+
+/**
+ * Scores of the exact THROUGH THE DAY slot cells for a day — same 2-hourly grid,
+ * same today-drop and NOW live-wind override the row renders — so a day's peak
+ * equals the highest cell actually shown. Empty before the hourly outlook loads.
+ */
+function daySlotScores(realDayIdx, b) {
+  const sw = cachedData?.swell?.hourly, wind = _windOutlook;
+  if (!b || !sw?.time || !wind?.time) return [];
+  const slots = [6, 8, 10, 12, 14, 16, 18];
+  const nowHr = getBrisbaneHour();
+  const res = [];
+  for (const hr of slots) {
+    if (realDayIdx === 0 && nowHr >= hr + 2) continue;       // today: drop passed slots
+    const isNow = realDayIdx === 0 && hr === nowSlotHour();
+    const fc = hourlyForecastFor(realDayIdx, hr, b, isNow);
+    if (!fc) continue;
+    res.push({ hr, score: scoreBreak(b, fc, isNow), isNow });
+  }
+  return res;
+}
+
+/**
+ * A day panel's single rating = how good the best stretch of the day is = the
+ * highest-scoring 3-hour window. The THROUGH THE DAY grid is 2-hourly, so a
+ * 3-hour window spans two adjacent cells; the rating is the best adjacent-pair
+ * average (rounded), falling back to a lone cell when only one slot remains.
+ */
+function dayPeakScore(realDayIdx, b) {
+  const ss = daySlotScores(realDayIdx, b);
+  if (!ss.length) return null;
+  if (ss.length === 1) return ss[0].score;
+  let best = -Infinity;
+  for (let i = 0; i < ss.length - 1; i++) {
+    best = Math.max(best, (ss[i].score + ss[i + 1].score) / 2);
+  }
+  return Math.round(best);
+}
+
+/**
+ * Canonical score shown for a break on a given day, used by the day-panel badge,
+ * the break chips and the forecast cards so every per-break number agrees with
+ * the THROUGH THE DAY row. Today in surfable hours → the live "now" score (= the
+ * NOW cell); any other day (or today outside active hours) → the day's peak slot.
+ * Falls back to the BOM-text day score before the hourly outlook has loaded.
+ */
+function dayBreakScore(realDayIdx, b, bomFc) {
+  if (!b) return null;
+  if (realDayIdx === 0 && isActiveHours()) {
+    const live = liveBreakScore(b);
+    if (live != null) return live;
+  }
+  const peak = dayPeakScore(realDayIdx, b);
+  if (peak != null) return peak;
+  return bomFc ? scoreBreak(b, bomFc) : (cachedData ? scoreBreak(b, cachedData.forecast) : null);
+}
+
+/**
  * Full score for each daylight hour (5am–5pm) of a day: scores every hour with
  * scoreBreak (wind, tide, swell direction and size all weighed), not just surf
  * height. Builds the same synthetic per-hour forecast the intraday "THROUGH THE
@@ -1918,22 +2063,10 @@ function dayHourScores(realDayIdx, b) {
   const sw   = cachedData?.swell?.hourly;
   const wind = _windOutlook;
   if (!b || !sw?.time || !wind?.time) return [];
-  const dayStr = getBrisbaneDateStr(realDayIdx);
   const hourScores = [];
   for (let hr = 5; hr <= 17; hr++) {
-    const tStr  = `${dayStr}T${String(hr).padStart(2, '0')}:00`;
-    const si    = sw.time.indexOf(tStr);
-    const wi    = wind.time.indexOf(tStr);
-    const waveH = si >= 0 ? sw.wave_height?.[si] : null;
-    const wDir  = wi >= 0 && wind.wind_direction_10m ? degToCompass(wind.wind_direction_10m[wi]) : null;
-    if (waveH == null || !wDir) continue;            // need both to score the hour
-    const per   = si >= 0 ? sw.wave_period?.[si] : null;
-    const swDir = si >= 0 && sw.wave_direction ? degToCompass(sw.wave_direction[si]) : null;
-    const wKmh  = wi >= 0 && wind.wind_speed_10m?.[wi] != null ? Math.round(wind.wind_speed_10m[wi]) : null;
-    const fc = {
-      forecasts: [{ swell: `${waveH.toFixed(1)}m`, winds: `${wDir} ${wKmh != null ? wKmh + ' km/h' : ''}`, seas: '' }],
-      _swellDir: swDir, _period: per, _tide: tideAtHour(realDayIdx, hr),
-    };
+    const fc = hourlyForecastFor(realDayIdx, hr, b);
+    if (!fc) continue;                               // need both swell + wind to score
     hourScores.push({ hr, score: scoreBreak(b, fc) });
   }
   return hourScores;
@@ -2251,8 +2384,8 @@ function setBreak(index, fromUser = false) {
           _period: forecast._periodByDay?.[dayIdx + 2] ?? null,
           _tide:   null,
         };
-        const dayScore = scoreBreak(b, dayForecast);
-        if (scoreBadge) {
+        const dayScore = dayBreakScore(dayIdx + 2, b, dayForecast);
+        if (scoreBadge && dayScore != null) {
           scoreBadge.textContent = dayScore;
           scoreBadge.style.color = scoreColor(dayScore);
         }
@@ -2269,7 +2402,9 @@ function setBreak(index, fromUser = false) {
   }
 
   // _swellDir is already set in renderAll from Open-Meteo; no override needed here
-  const score = cachedData ? scoreBreak(b, cachedData.forecast, true) : null;
+  // Live rating = the current THROUGH THE DAY slot, so the break-name number
+  // always matches the timeline below it (falls back to BOM text pre-load).
+  const score = liveBreakScore(b);
   if (score !== null) {
     const c   = scoreColor(score);
     const lbl = scoreLabel(score);
@@ -2288,14 +2423,17 @@ function setBreak(index, fromUser = false) {
     // Photo score badge retired in favour of the name-bar rating
     const badge = document.getElementById('photoScoreBadge');
     if (badge) badge.style.display = 'none';
-    // Today forecast panel score badge
+    // Today forecast panel score badge — the day rating (peak of the row; live
+    // "now" in surfable hours), matching the panel path and the row.
+    const todayScore = dayBreakScore(0, b, cachedData.forecast);
     const todayFcScore = document.getElementById('todayFcScore');
     const todayFcScoreNum = document.getElementById('todayFcScoreNum');
     const todayFcScoreLbl = document.getElementById('todayFcScoreLbl');
-    if (todayFcScore && todayFcScoreNum && todayFcScoreLbl) {
-      todayFcScoreNum.innerHTML = `<span style="color:${c};">${score}</span><span style="font-size:13px;color:var(--muted);">/10</span>`;
-      todayFcScoreLbl.textContent = scoreLabel(score, true);
-      todayFcScoreLbl.style.color = c;
+    if (todayFcScore && todayFcScoreNum && todayFcScoreLbl && todayScore != null) {
+      const tc = scoreColor(todayScore);
+      todayFcScoreNum.innerHTML = `<span style="color:${tc};">${todayScore}</span><span style="font-size:13px;color:var(--muted);">/10</span>`;
+      todayFcScoreLbl.textContent = scoreLabel(todayScore, true);
+      todayFcScoreLbl.style.color = tc;
       todayFcScore.style.display = 'flex';
     }
   }
@@ -2341,7 +2479,7 @@ function setBreak(index, fromUser = false) {
   let contextStr = '';
   if (cachedData && score !== null) {
     const upcomingScores = (cachedData.forecast.forecasts || []).slice(1).map((day, i) =>
-      scoreBreak(b, { forecasts: [day], ...dayScoreAux(cachedData.forecast, i + 1) })
+      dayBreakScore(i + 1, b, { forecasts: [day], ...dayScoreAux(cachedData.forecast, i + 1) })
     );
     const maxUpcoming = upcomingScores.length ? Math.max(...upcomingScores) : -Infinity;
 
@@ -2984,7 +3122,9 @@ function scoreBreakExplain(breakData, forecast) {
 function openScoreExplain() {
   const b = BREAKS[currentBreak];
   if (!b || !cachedData) return;
-  const ex = scoreBreakExplain(b, cachedData.forecast);
+  // Explain the SAME score the break name shows — the current timeline slot's
+  // hourly inputs + live wind — so the factor breakdown sums to the hero number.
+  const ex = scoreBreakExplain(b, hourlyForecastFor(0, nowSlotHour(), b, true) || cachedData.forecast);
   if (!ex) return;
   const c = scoreColor(ex.score);
 
@@ -3238,7 +3378,7 @@ function updateBreakIndicators(forecast, isLive = isActiveHours()) {
   // Score each break the same way the visible panel does: live score in day
   // mode, canonical tomorrow inputs at night — so the pick matches the UI.
   const scoreNow = b => isLive
-    ? scoreBreak(b, forecast, true)
+    ? liveBreakScore(b)
     : scoreBreak(b, { forecasts: [forecast.forecasts[0]], ...dayScoreAux(forecast, 1) });
 
   let bestScore = -1, bestBreak = null;
@@ -3291,6 +3431,7 @@ async function fetchWindOutlook() {
     _windOutlook = null;
   }
   renderWindOutlook();
+  renderWindTrend();
   // Wind arrived after the panel first rendered — repaint the active tab so its
   // intraday timeline fills in.
   if (_forecastTabState && _forecastTabState.activeIdx != null) selectForecastTab(_forecastTabState.activeIdx);
@@ -3319,6 +3460,68 @@ function renderWindOutlook() {
   const turning = curDir && compass && curDir !== compass;
   const rangeStr = lo === hi ? `${lo}` : `${lo}–${hi}`;
   el.textContent = `next 2–4h: ${turning ? '↻ turning ' : '→ '}${compass || ''} ${rangeStr} km/h`;
+}
+
+// Wind-strength colour for the planner trend — break-agnostic (the plan tab covers
+// all breaks), so it reads how clean vs blown the wind is, not offshore/onshore.
+function windSpeedColor(kmh) {
+  if (kmh == null)  return 'var(--muted)';
+  if (kmh <= 10)    return 'var(--high)';               // calm / glassy
+  if (kmh <= 18)    return 'var(--accent)';             // light
+  if (kmh <= 28)    return 'var(--accent2)';            // moderate — getting bumpy
+  return 'rgba(255,110,110,0.95)';                      // strong — likely blown out
+}
+
+// 7-day wind-direction trend for the planner — AM/MID/PM arrows per day. The arrow
+// shows the direction the wind blows FROM; the colour grades its strength (calm →
+// blown). Reads the Open-Meteo hourly outlook (_windOutlook) and aligns its day
+// labels to the planner forecast days.
+function renderWindTrend() {
+  const el = document.getElementById('windTrend');
+  if (!el) return;
+  const wind = _windOutlook;
+  if (!wind || !wind.time || !wind.wind_direction_10m) {
+    el.innerHTML = '<div class="wind-trend-empty">Wind outlook loading…</div>';
+    return;
+  }
+  // Open-Meteo gives 7 days of hourly wind; show the full week (matching the
+  // "7 DAYS" header). Labels are derived from the SAME Brisbane calendar date each
+  // column's wind is indexed by (not the BOM day text, which rolls to tomorrow in
+  // the evening and would mislabel every arrow by a day).
+  const nDays = 7;
+  const wd = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+  const slots = [{ h: 8, label: 'AM' }, { h: 12, label: 'MID' }, { h: 15, label: 'PM' }];
+  const cols = [];
+  for (let d = 0; d < nDays; d++) {
+    const dayStr = getBrisbaneDateStr(d);
+    const bd = getBrisbaneNow(d);
+    const lbl = (d === 0 ? 'TODAY' : wd[bd.getUTCDay()]) + '<br>' + bd.getUTCDate();
+    const parts = slots.map(s => {
+      const i = wind.time.indexOf(`${dayStr}T${String(s.h).padStart(2, '0')}:00`);
+      if (i < 0) return null;
+      const deg = wind.wind_direction_10m[i];
+      if (deg == null) return null;
+      const dir = degToCompass(deg);
+      const kmh = wind.wind_speed_10m?.[i] != null ? Math.round(wind.wind_speed_10m[i]) : null;
+      return { label: s.label, dir, kmh, col: windSpeedColor(kmh) };
+    });
+    if (!parts.some(Boolean)) continue;
+    cols.push(`<div class="wind-trend-day${d === 0 ? ' wind-trend-day-now' : ''}">
+      <div class="wind-trend-daylbl">${lbl}</div>
+      ${parts.map(p => p
+        ? `<div class="wind-trend-slot" title="${p.label}: ${p.dir}${p.kmh != null ? ' ' + p.kmh + ' km/h' : ''}">
+            <span class="wind-trend-slotlbl">${p.label}</span>
+            ${dirArrow(p.dir, 14, p.col) || '<span style="display:inline-block;width:14px;"></span>'}
+            <span class="wind-trend-dir" style="color:${p.col};">${p.dir}</span>
+            <span class="wind-trend-kmh">${p.kmh != null ? p.kmh : ''}</span>
+          </div>`
+        : `<div class="wind-trend-slot"><span class="wind-trend-slotlbl">${''}</span><span style="display:inline-block;width:14px;"></span><span class="wind-trend-dir" style="color:var(--muted);">—</span></div>`
+      ).join('')}
+    </div>`);
+  }
+  el.innerHTML = cols.length
+    ? `<div class="wind-trend-sub">arrow = wind source · <span style="color:var(--high);">calm</span> → <span style="color:rgba(255,110,110,0.95);">strong</span> · km/h</div><div class="wind-trend-scroll">${cols.join('')}</div>`
+    : '<div class="wind-trend-empty">No wind outlook available.</div>';
 }
 
 // Wind-quality colour for a break: offshore = good, onshore = bad.
@@ -3384,8 +3587,15 @@ function intradayTimelineHTML(realDayIdx) {
     const swDir = si >= 0 && sw.wave_direction ? degToCompass(sw.wave_direction[si]) : null;
     const surfM = waveH != null ? estimateSurfHeight(waveH, b.exposure, swDir, b, per) : null;
     const surfFt = surfM != null ? Math.round(surfM * 3.281 * 2) / 2 : null;
-    const wDir = wi >= 0 && wind.wind_direction_10m ? degToCompass(wind.wind_direction_10m[wi]) : null;
-    const wKmh = wi >= 0 && wind.wind_speed_10m?.[wi] != null ? Math.round(wind.wind_speed_10m[wi]) : null;
+    let wDir = wi >= 0 && wind.wind_direction_10m ? degToCompass(wind.wind_direction_10m[wi]) : null;
+    let wKmh = wi >= 0 && wind.wind_speed_10m?.[wi] != null ? Math.round(wind.wind_speed_10m[wi]) : null;
+    // The slot covering "now" uses the live observed wind the NOW card shows, so
+    // this cell's score equals the break-name rating (which reads this same slot).
+    const isNowSlot = realDayIdx === 0 && hr === nowSlotHour();
+    if (isNowSlot && isActiveHours()) {
+      const obs = cachedData?.wind;
+      if (obs && !obs.error && obs.wind_dir) { wDir = obs.wind_dir; if (obs.wind_kmh != null) wKmh = Math.round(obs.wind_kmh); }
+    }
     const color = windQualityColor(b, wDir);
     // Per-slot score: reuse scoreBreak with a synthetic forecast built from this
     // hour's swell + wind + tide, so slot scores stay consistent with the app.
@@ -3395,13 +3605,13 @@ function intradayTimelineHTML(realDayIdx) {
         forecasts: [{ swell: `${waveH.toFixed(1)}m`, winds: `${wDir} ${wKmh != null ? wKmh + ' km/h' : ''}`, seas: '' }],
         _swellDir: swDir, _period: per, _tide: tideAtHour(realDayIdx, hr),
       };
-      score = scoreBreak(b, fc);
+      score = scoreBreak(b, fc, isNowSlot);
     }
     const scoreHtml = score != null
       ? `<div class="intraday-score" style="color:${scoreColor(score)};">${score}</div>`
       : `<div class="intraday-score" style="color:var(--muted);">–</div>`;
-    return `<div class="intraday-slot">
-      <div class="intraday-time">${fmtHourShort(hr)}</div>
+    return `<div class="intraday-slot${isNowSlot ? ' intraday-slot-now' : ''}">
+      <div class="intraday-time">${isNowSlot ? 'NOW' : fmtHourShort(hr)}</div>
       ${scoreHtml}
       <div class="intraday-surf">${surfFt != null ? surfFt + '<small style="font-size:0.6em;">ft</small>' : '—'}</div>
       <div class="intraday-line" style="color:${color};">${dirArrow(wDir, 13, color) || '·'}<span>${wDir || '—'}</span></div>
@@ -3987,6 +4197,7 @@ function renderSessionPlanner(forecast, swell) {
   // Pick-of-the-week hero + week grid share the same computed matrix.
   renderPickOfWeek(forecast, sessions);
   renderWeekGrid(forecast, sessions);
+  renderWindTrend();
 
   // Sort: soonest ≥6 session first, then by score for remaining slots
   // This prioritises near-term good days over a perfect day at the end of the week
@@ -4007,15 +4218,26 @@ function renderSessionPlanner(forecast, swell) {
     if (!seenDays.has(s.dayIdx)) { seenDays.add(s.dayIdx); top.push(s); }
   }
 
+  // The hero "PICK OF THE WEEK" above already surfaces the single best session
+  // (rendered only when its score ≥ 5 — mirror that selection here). Exclude it
+  // from the BEST SESSIONS list so the same session isn't shown twice; when the
+  // week is flat (no hero), keep it in the list.
+  const pickSession = sessions.slice().sort((a, b) => b.score - a.score || a.dayIdx - b.dayIdx)[0];
+  const pickKey = (pickSession && pickSession.score >= 5)
+    ? pickSession.breakIdx + ':' + pickSession.dayIdx : null;
+
   // Flat week fallback — show best available with a muted note
   const isFlat = top.every(s => s.score < 5);
   const displaySessions = (isFlat
     ? sessions.filter((s, i, arr) => !arr.slice(0, i).some(x => x.dayIdx === s.dayIdx)).slice(0, 3)
     : top.filter(s => s.score >= 5)
-  ).sort((a, b) => b.score - a.score);
+  ).sort((a, b) => b.score - a.score)
+   .filter(s => pickKey == null || (s.breakIdx + ':' + s.dayIdx) !== pickKey);
 
   if (!displaySessions.length) {
-    el.innerHTML = `<div style="color:var(--muted);font-family:'DM Mono',monospace;font-size:11px;padding:12px 0;">No forecast data available.</div>`;
+    el.innerHTML = pickKey
+      ? `<div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);">That's the standout for the week — see the pick above. Nothing else stands out yet.</div>`
+      : `<div style="color:var(--muted);font-family:'DM Mono',monospace;font-size:11px;padding:12px 0;">No forecast data available.</div>`;
     return;
   }
 
@@ -4363,7 +4585,7 @@ function renderForecast(forecast, tideData, swellData) {
 
   // Compute score for current break to show in card header
   const currentB = BREAKS[currentBreak];
-  const currentScore = currentB ? scoreBreak(currentB, forecast, true) : null;
+  const currentScore = currentB ? liveBreakScore(currentB) : null;
   const currentScoreColor = scoreColor(currentScore ?? 0);
   // 'Flat' is a special case when swell height is below threshold
   const currentScoreLabel = currentScore >= 9 ? 'Epic' : currentScore >= 7 ? 'Good' : currentScore >= 5 ? 'Fun' : (forecast._scoringHeight < 0.5 ? 'Flat' : 'Poor');
@@ -5087,6 +5309,13 @@ let _logScore = null;
 let _logWaves = null; // selected waves-caught bucket (0, 1, 2, 3, '5+', '10+') or null
 let _logSweep = null; // your sweep/current call: 'None' | 'Slight' | 'Strong'
 let _logSize  = null; // your observed size bucket (ft): '<1'..'6+'
+let _logCond = 'auto'; // manual surface call — 'auto' defers to the wind guess; else 'messy'|'clean'|'glassy'
+const COND_OPTS = [ // Auto (default) + 3 divergent surface calls, overriding the auto guess on the card
+  { v: 'auto',   label: 'Auto'   },
+  { v: 'messy',  label: 'Messy'  },
+  { v: 'clean',  label: 'Clean'  },
+  { v: 'glassy', label: 'Glassy' },
+];
 const WAVE_OPTIONS  = [0, 1, 2, 3, '5+', '10+'];
 const SWEEP_OPTIONS = ['None', 'Slight', 'Strong'];
 const SIZE_OPTIONS  = ['<1', '1-2', '2-3', '3-4', '4-6', '6+'];
@@ -5097,6 +5326,7 @@ let _ieScore = null;          // inline-edit draft rating
 let _ieWaves = null;          // inline-edit draft waves bucket
 let _ieSweep = null;          // inline-edit draft sweep
 let _ieSize  = null;          // inline-edit draft size
+let _ieCond  = 'auto';        // inline-edit draft surface call ('auto'|'messy'|'clean'|'glassy')
 let _logShowAll = true; // Past Sessions scope: show every break by default, narrow via toggle
 
 function toggleLogScope() {
@@ -5615,10 +5845,17 @@ function setLogSurfed(on) {
   const checkedBtn = document.getElementById('logModeChecked');
   if (surfedBtn)  surfedBtn.classList.toggle('active', _logSurfed);
   if (checkedBtn) checkedBtn.classList.toggle('active', !_logSurfed);
-  ['logRowRating', 'logRowBoard', 'logRowWaves'].forEach(id => {
+  // Board + waves only make sense for a surfed session; the rating stays in both
+  // modes — a surfed session requires it, a surf check can optionally record how
+  // it looked (which then feeds the accuracy view + calibration).
+  ['logRowBoard', 'logRowWaves'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = _logSurfed ? '' : 'none';
   });
+  const ratingLabel = document.getElementById('logRatingLabel');
+  if (ratingLabel) ratingLabel.innerHTML = _logSurfed
+    ? 'YOUR RATING'
+    : 'YOUR RATING <span style="opacity:0.5;">(optional)</span>';
   const timeLabel = document.getElementById('logTimeLabel');
   if (timeLabel) timeLabel.textContent = _logSurfed ? 'SESSION TIME' : 'TIME CHECKED';
   const endWrap = document.getElementById('logEndWrap'); // a check has no end-time
@@ -5638,6 +5875,8 @@ function initLogTab() {
   _logWaves = null;
   _logSweep = null;
   _logSize  = null;
+  _logCond = 'auto';
+  renderCondPills('logCondPicker', _logCond, 'selectLogCond');
   setLogSurfed(true);
   defaultLogTimes();
   picker.innerHTML = Array.from({ length: 10 }, (_, i) => i + 1).map(n =>
@@ -5815,6 +6054,17 @@ function paintPills(containerId, options, selected) {
 function selectLogSweep(i) { const v = SWEEP_OPTIONS[i]; _logSweep = (_logSweep === v) ? null : v; paintPills('logSweepPicker', SWEEP_OPTIONS, _logSweep); }
 function selectLogSize(i)  { const v = SIZE_OPTIONS[i];  _logSize  = (_logSize  === v) ? null : v; paintPills('logSizePicker',  SIZE_OPTIONS,  _logSize);  }
 
+// Surface call picker (Auto / Messy / Clean / Glassy) — labels shown, lowercase
+// value stored. Auto is the default and always selected (no tap-to-clear).
+function renderCondPills(containerId, selected, fnName) {
+  const c = document.getElementById(containerId);
+  if (!c) return;
+  c.innerHTML = COND_OPTS.map((o, i) =>
+    `<button class="log-wave-btn${o.v === selected ? ' active' : ''}" onclick="${fnName}(${i})">${o.label}</button>`
+  ).join('');
+}
+function selectLogCond(i) { _logCond = COND_OPTS[i].v; renderCondPills('logCondPicker', _logCond, 'selectLogCond'); }
+
 function selectLogTod(tod) {
   _logTod = tod;
   ['dawn','morning','afternoon'].forEach(t => {
@@ -5843,15 +6093,30 @@ function captureConditions(b) {
   const surfFt = surfM != null ? Math.round(surfM * 3.281 * 2) / 2 : null;
   const windStr  = windDir ? `${windDir}${windKmh != null ? ' ' + windKmh + 'km/h' : ''}${windGust ? ' g' + windGust : ''}` : shortDir(today.winds || '').split('\n')[0];
   const swellStr = [swellDir, swellHeight != null ? swellHeight.toFixed(1) + 'm' : null, period != null ? Math.round(period) + 's' : null].filter(Boolean).join(' ');
+  const tideSnap = tide ? { current: +tide.current.toFixed(2), rising: tide.rising, next: tide.next?.type, nextTime: tide.next?.time, prev: tide.prev?.type, prevTime: tide.prev?.time } : null;
+  // The EXACT inputs scoreBreak consumed for the live rating (current THROUGH THE
+  // DAY slot + live wind), frozen verbatim so the forecast score can be
+  // recalculated for this log any time the scoring model is tweaked. Prefer the
+  // hourly now-slot forecast; fall back to the BOM day text before it has loaded.
+  const slotFc = hourlyForecastFor(0, nowSlotHour(), b, true);
+  const score = slotFc
+    ? { swell: slotFc.forecasts[0].swell, winds: slotFc.forecasts[0].winds,
+        swellDir: slotFc._swellDir ?? null, period: slotFc._period ?? null,
+        tide: slotFc._tide ?? tideSnap, slotHr: nowSlotHour(), model: APP_VERSION }
+    : { swell: shortDir(today.swell || ''), winds: shortDir(today.winds || ''),
+        swellDir: swellDir ?? null, period: period ?? null,
+        tide: tideSnap, slotHr: null, model: APP_VERSION };
   return {
     wind: windStr, swell: swellStr,
     swellDir, swellHeight, period,
     windDir, windKmh, windGust,
-    tide: tide ? { current: +tide.current.toFixed(2), rising: tide.rising, next: tide.next?.type, nextTime: tide.next?.time, prev: tide.prev?.type, prevTime: tide.prev?.time } : null,
+    tide: tideSnap,
     waterTemp, surfFt,
     weather: today.weather || '',
     bomDay: today.day || '',
     station: currentStation,
+    // Raw scoreBreak inputs for faithful re-scoring under a future model.
+    score,
   };
 }
 
@@ -5875,7 +6140,8 @@ function commitLogSession() {
   const isToday   = dateStr === localDateStr();
   const sweep     = _logSweep; // 'None' | 'Slight' | 'Strong' or null
   const size      = _logSize;  // ft bucket or null
-  // Rating, board and waves only apply when you actually surfed.
+  // Board and waves only apply when you actually surfed; the rating applies to
+  // both a surfed session and a surf check.
   let board       = _logSurfed ? (document.getElementById('logBoard')?.value?.trim() || '') : '';
   if (board === '__add__') board = '';
   const waves     = _logSurfed ? _logWaves : null; // preset bucket: 0, 1, 2, 3, '5+', '10+' or null
@@ -5884,9 +6150,12 @@ function commitLogSession() {
   // Each submit is a new record — log as many sessions per day as you like.
   // The conditions snapshot + algo score reflect *current* data, so they're only
   // captured for a record logged for today; backdated records store neither.
-  // A "checked only" observation carries no rating (so no algoScore, which would
-  // otherwise poison calibration), but still snapshots conditions + your sweep
-  // call so it can train the sweep predictor.
+  // A "checked" observation may carry your own rating of how it looked. When it
+  // does, it stores myScore + algoScore just like a surfed session, so it feeds
+  // the accuracy view and calibration. A check left unrated stores neither (so it
+  // can't move calibration), but still snapshots conditions + your sweep call so
+  // it can train the sweep predictor.
+  const conditions = isToday ? captureConditions(b) : null;
   const rec = {
     id:         Date.now(),
     clientId:   clientId(),
@@ -5896,18 +6165,20 @@ function commitLogSession() {
     break:      b.name,
     surfed:     _logSurfed,
     startTime, endTime,
-    myScore:    _logSurfed ? _logScore : null,
+    myScore:    _logScore,
     // Base (uncalibrated) algo score — calibration bias is measured against this.
-    // Use the LIVE wind (isCurrent) when logging a session today during surfable
-    // hours, so a glassy dawn isn't scored with the afternoon's onshore forecast
-    // — that was making clean early sessions log as ~0 and skewing calibration.
-    algoScore:  (_logSurfed && isToday && cachedData) ? scoreBreak(b, cachedData.forecast, isActiveHours(), false) : null,
+    // Derived from the frozen scoring inputs captured above (current THROUGH THE
+    // DAY slot + live wind), so re-scoring that snapshot under any future model
+    // reproduces it exactly and a glassy dawn isn't scored with the afternoon's
+    // onshore forecast.
+    algoScore:  (_logScore != null && isToday && conditions) ? scoreFromConditions(b, conditions, false) : null,
     board,
     waves,
     sweep,
     size,
+    cond:       _logCond === 'auto' ? null : _logCond, // manual surface call; overrides the auto wind guess on the card
     note,
-    conditions: isToday ? captureConditions(b) : null,
+    conditions,
   };
   all.unshift(rec);
   saveSessionsRaw(all);
@@ -5928,9 +6199,11 @@ function commitLogSession() {
   _logWaves = null;
   _logSweep = null;
   _logSize  = null;
+  _logCond  = 'auto';
   renderLogWavesPicker();
   renderPills('logSweepPicker', SWEEP_OPTIONS, _logSweep, 'selectLogSweep');
   renderPills('logSizePicker',  SIZE_OPTIONS,  _logSize,  'selectLogSize');
+  renderCondPills('logCondPicker', _logCond, 'selectLogCond');
   setLogSurfed(true); // back to the default mode for the next entry
   fillBoardSelect('');       // rebuild (picks up any board just added) and clear
   cancelAddLogBoard();
@@ -5954,12 +6227,15 @@ function editInline(id) {
   _ieWaves = s.waves ?? null;
   _ieSweep = s.sweep ?? null;
   _ieSize  = s.size ?? null;
+  _ieCond  = (s.cond === 'messy' || s.cond === 'clean' || s.cond === 'glassy')
+    ? s.cond
+    : (typeof s.clean === 'boolean' ? (s.clean ? 'clean' : 'messy') : 'auto'); // migrate legacy boolean
   renderSessionLog();
   document.getElementById(`sessionCard${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function cancelInline() {
-  _inlineEditId = null; _ieScore = null; _ieWaves = null; _ieSweep = null; _ieSize = null;
+  _inlineEditId = null; _ieScore = null; _ieWaves = null; _ieSweep = null; _ieSize = null; _ieCond = 'auto';
   renderSessionLog();
 }
 
@@ -5997,6 +6273,14 @@ function ieSelectSize(id, i) {
   });
 }
 
+function ieSelectCond(id, i) {
+  _ieCond = COND_OPTS[i].v; // Auto is always selectable (no tap-to-clear)
+  COND_OPTS.forEach((o, k) => {
+    const b = document.getElementById(`ieCond${id}_${k}`);
+    if (b) b.classList.toggle('active', o.v === _ieCond);
+  });
+}
+
 function saveInline(id) {
   const all = getAllSessionsRaw();
   const idx = all.findIndex(x => x.id === id && !x.deleted);
@@ -6016,16 +6300,29 @@ function saveInline(id) {
   const note      = document.getElementById(`ieNote${id}`)?.value?.trim() || '';
   const dateStr   = document.getElementById(`ieDate${id}`)?.value || localDateStr(new Date(all[idx].ts));
   const ts        = tsFromDateTime(dateStr, startTime);
+  // Rating now applies to both a surfed session and a surf check. If a check
+  // gains a rating and we never stored its base algo score (checks start with
+  // algoScore null), backfill it from the frozen conditions snapshot so it feeds
+  // calibration + the accuracy view exactly like a surfed session would.
+  let algoScore = all[idx].algoScore;
+  if (algoScore == null && _ieScore != null && all[idx].conditions) {
+    const bd = BREAKS.find(x => x.name === brk);
+    if (bd) algoScore = scoreFromConditions(bd, all[idx].conditions, false);
+  }
   all[idx] = { ...all[idx], ts, break: brk, startTime, endTime,
-    myScore: didSurf ? _ieScore : null,
+    myScore: _ieScore,
+    algoScore,
     board,
     waves: didSurf ? _ieWaves : null,
-    sweep: _ieSweep, size: _ieSize, note,
+    sweep: _ieSweep, size: _ieSize,
+    cond: _ieCond === 'auto' ? null : _ieCond, // manual surface call (overrides auto guess)
+    clean: undefined,                          // drop any legacy boolean so Auto truly defers
+    note,
     clientId: all[idx].clientId || clientId(),
     user: all[idx].user ?? getUserName(), updatedAt: Date.now() };
   saveSessionsRaw(all);
   pushSessions([all[idx]]);
-  _inlineEditId = null; _ieScore = null; _ieWaves = null; _ieSweep = null; _ieSize = null;
+  _inlineEditId = null; _ieScore = null; _ieWaves = null; _ieSweep = null; _ieSize = null; _ieCond = 'auto';
   recomputeCalibration();
   syncCalibrationToServer();
   renderSessionLog();
@@ -6054,6 +6351,9 @@ function inlineEditCardHTML(s) {
   const sizeBtns = SIZE_OPTIONS.map((v, i) =>
     `<button class="log-wave-btn${v === _ieSize ? ' active' : ''}" id="ieSize${id}_${i}" onclick="ieSelectSize(${id},${i})">${v}</button>`
   ).join('');
+  const condBtns = COND_OPTS.map((o, i) =>
+    `<button class="log-wave-btn${o.v === _ieCond ? ' active' : ''}" id="ieCond${id}_${i}" onclick="ieSelectCond(${id},${i})">${o.label}</button>`
+  ).join('');
   const field = "width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;";
   const didSurf = s.surfed !== false;
   return `<div id="sessionCard${id}" style="padding:14px;margin:8px 0;background:rgba(0,212,255,0.05);border:1px solid var(--accent);border-radius:12px;">
@@ -6065,9 +6365,9 @@ function inlineEditCardHTML(s) {
       ${didSurf ? `<span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);flex-shrink:0;">to</span>
       <input type="time" id="ieEnd${id}" value="${escAttr(s.endTime)}" style="flex:1;min-width:0;${field}">` : ''}
     </div>
-    ${didSurf ? `<div class="condition-label" style="margin-bottom:6px;">RATING</div>
+    <div class="condition-label" style="margin-bottom:6px;">RATING${didSurf ? '' : ' <span style="opacity:0.5;">(optional)</span>'}</div>
     <div id="ieScoreRow${id}" style="display:flex;gap:3px;margin-bottom:10px;border-radius:6px;">${scoreBtns}</div>
-    <div class="condition-label" style="margin-bottom:6px;">BOARD <span style="opacity:0.5;">(optional)</span></div>
+    ${didSurf ? `<div class="condition-label" style="margin-bottom:6px;">BOARD <span style="opacity:0.5;">(optional)</span></div>
     <select id="ieBoard${id}" style="${field}appearance:none;-webkit-appearance:none;cursor:pointer;margin-bottom:10px;">${boardSelectOptionsHTML(s.board, false)}</select>
     <div class="condition-label" style="margin-bottom:6px;">WAVES CAUGHT <span style="opacity:0.5;">(optional)</span></div>
     <div style="display:flex;gap:6px;margin-bottom:10px;">${waveBtns}</div>` : ''}
@@ -6075,6 +6375,8 @@ function inlineEditCardHTML(s) {
     <div style="display:flex;gap:6px;margin-bottom:10px;">${sweepBtns}</div>
     <div class="condition-label" style="margin-bottom:6px;">SIZE <span style="opacity:0.5;">(ft, optional)</span></div>
     <div style="display:flex;gap:6px;margin-bottom:10px;">${sizeBtns}</div>
+    <div class="condition-label" style="margin-bottom:6px;">SURFACE <span style="opacity:0.5;">(auto by default)</span></div>
+    <div style="display:flex;gap:6px;margin-bottom:12px;">${condBtns}</div>
     <div class="condition-label" style="margin-bottom:6px;">NOTE <span style="opacity:0.5;">(optional)</span></div>
     <textarea id="ieNote${id}" class="log-note" placeholder="Clean 3ft dawn session…" style="margin-bottom:12px;">${escText(s.note)}</textarea>
     <div style="display:flex;gap:8px;">
@@ -6085,7 +6387,7 @@ function inlineEditCardHTML(s) {
 }
 
 function deleteSession(id) {
-  if (_inlineEditId === id) { _inlineEditId = null; _ieScore = null; _ieWaves = null; _ieSweep = null; _ieSize = null; }
+  if (_inlineEditId === id) { _inlineEditId = null; _ieScore = null; _ieWaves = null; _ieSweep = null; _ieSize = null; _ieCond = 'auto'; }
   const all = getAllSessionsRaw();
   const idx = all.findIndex(s => s.id === id);
   const tomb = { id, deleted: true, updatedAt: Date.now(),
@@ -6099,6 +6401,121 @@ function deleteSession(id) {
   renderCalibration();
   renderBoardStats();
   if (cachedData) setBreak(currentBreak);
+}
+
+// Cleanliness of a logged session/check, read from its frozen conditions snapshot:
+// 'clean' (glassy, or light wind that isn't onshore), 'choppy' (onshore, or strong/
+// gusty wind) or 'fair' in between. Mirrors the app's offshore (ideal/acceptable
+// wind dirs) + light-wind conventions. Returns null when the snapshot has no usable
+// wind info (older/backdated logs store conditions:null).
+function sessionCleanliness(s) {
+  // Three divergent surface calls. glassy = best (mirror-smooth), clean = middle,
+  // messy = worst (onshore/choppy). Same three drive both the manual pick and the
+  // auto guess, so the vocabulary on the card is consistent.
+  const META = {
+    glassy: { level: 'glassy', label: 'glassy', icon: '🪞', color: 'var(--high)' },
+    clean:  { level: 'clean',  label: 'clean',  icon: '✨', color: 'var(--accent)' },
+    messy:  { level: 'messy',  label: 'messy',  icon: '💨', color: 'rgba(255,110,110,0.95)' },
+  };
+  // Manual surface call (Messy / Clean / Glassy) wins over the wind guess.
+  if (s && (s.cond === 'glassy' || s.cond === 'clean' || s.cond === 'messy')) {
+    return { ...META[s.cond], manual: true };
+  }
+  // Legacy boolean "clean?" flag on older records: true→clean, false→messy.
+  if (s && typeof s.clean === 'boolean') {
+    return { ...META[s.clean ? 'clean' : 'messy'], manual: true };
+  }
+  const c = s && s.conditions;
+  if (!c) return null;
+  let dir = c.windDir || null;
+  if (!dir && c.wind) { const m = String(c.wind).match(/^\s*([NSEW]{1,3})/i); if (m) dir = m[1].toUpperCase(); }
+  let kmh = c.windKmh != null ? Math.round(c.windKmh) : null;
+  if (kmh == null && c.wind) {
+    const m = String(c.wind).match(/(\d{1,3})\s*(?:[-–]\s*(\d{1,3}))?\s*km/i);
+    if (m) kmh = m[2] ? Math.round((+m[1] + +m[2]) / 2) : +m[1];
+  }
+  const gust = c.windGust != null ? Math.round(c.windGust) : null;
+  const eff = (kmh == null) ? gust : (gust != null ? Math.max(kmh, gust) : kmh); // gusts spoil glass
+  if (eff == null && !dir) return null;
+  const b = BREAKS.find(br => br.name === s.break);
+  const onshore  = !!(b && dir && b.avoid?.windDirs?.includes(dir));
+  const offshore = !!(b && dir && (b.ideal?.windDirs?.includes(dir) || b.acceptable?.windDirs?.includes(dir)));
+  let level;
+  if (eff != null && eff <= 8)      level = 'clean';                              // glassy, any direction
+  else if (onshore)                 level = (eff != null && eff >= 18) ? 'choppy' : 'fair';
+  else if (eff == null)             level = offshore ? 'clean' : 'fair';          // dir known, speed unknown
+  else if (eff <= 15)               level = 'clean';                              // light & not onshore
+  else if (eff >= 25)               level = 'choppy';                             // strong
+  else                              level = 'fair';
+  // Translate the internal clean/fair/choppy bands onto the shared 3-way scale.
+  return META[{ clean: 'glassy', fair: 'clean', choppy: 'messy' }[level]];
+}
+
+// Build a clean, labelled "forecast at the session's time" block from the
+// conditions snapshot stored on a session. The snapshot was captured when the
+// session was logged, so it's the forecast/observed data for that break+time.
+// Fields are inconsistent across older records (some store parsed dir/speed,
+// others only a raw BOM sentence, some leave swell/period/tide null), so each
+// part is normalised defensively and anything missing is simply dropped.
+function logConditionsHTML(s) {
+  const c = s && s.conditions;
+  if (!c) return '';
+
+  // Wind: prefer the parsed fields; else pull "DIR NN(-NN) km/h" out of the raw
+  // forecast sentence; else fall back to the first clause of that sentence.
+  let wind = '';
+  if (c.windDir) {
+    wind = `${c.windDir}${c.windKmh != null ? ' ' + c.windKmh + 'km/h' : ''}${c.windGust ? ' g' + c.windGust : ''}`;
+  } else if (c.wind) {
+    const w = String(c.wind).trim();
+    const m = w.match(/^([NSEW]{1,3})\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*km\/?h/i);
+    if (m) wind = `${m[1].toUpperCase()} ${m[3] ? m[2] + '-' + m[3] : m[2]}km/h`;
+    else { const first = w.split(/[,.;\n]/)[0].trim(); wind = first.length > 30 ? first.slice(0, 28) + '…' : first; }
+  }
+
+  // Swell: prefer the prebuilt string; else assemble from parts.
+  let swell = (c.swell || '').trim();
+  if (!swell) {
+    swell = [
+      c.swellDir || null,
+      c.swellHeight != null ? Number(c.swellHeight).toFixed(1) + 'm' : null,
+      c.period != null ? Math.round(c.period) + 's' : null,
+    ].filter(Boolean).join(' ');
+  }
+
+  const tideStr = c.tide
+    ? `${c.tide.rising ? '↑ rising' : '↓ falling'}${c.tide.current != null ? ' ' + c.tide.current + 'm' : ''}`
+    : '';
+
+  const parts = [
+    c.surfFt != null ? `~${c.surfFt}ft` : null,
+    swell ? '🌊 ' + swell : null,
+    wind ? '💨 ' + wind : null,
+    tideStr ? 'tide ' + tideStr : null,
+    c.waterTemp != null ? '🌡 ' + Math.round(c.waterTemp) + '°C' : null,
+    (c.weather && String(c.weather).trim()) ? String(c.weather).trim() : null,
+  ].filter(Boolean);
+  if (!parts.length) return '';
+
+  // Label with the session's start time so it reads as "the forecast at that time".
+  const fmt12 = (hhmm) => { if (!hhmm) return ''; const [h, m] = hhmm.split(':').map(Number); const ampm = h < 12 ? 'am' : 'pm'; return `${(h % 12) || 12}:${String(m).padStart(2, '0')}${ampm}`; };
+  const when = s.startTime ? fmt12(s.startTime) : '';
+  const label = `FORECAST${when ? ' @ ' + when.toUpperCase() : ' AT SESSION TIME'}`;
+
+  // Recalculate this log's forecast score with the CURRENT model from the frozen
+  // inputs, so tweaks to the scoring method flow through to every past log. Only
+  // shown when the snapshot carries the exact scoring inputs (v17.1+ logs).
+  let scoreChip = '';
+  if (c.score && (c.score.swell || c.score.winds)) {
+    const bd = BREAKS.find(br => br.name === s.break);
+    const rc = bd ? scoreFromConditions(bd, c, true) : null;
+    if (rc != null) scoreChip = `<span style="float:right;color:${scoreColor(rc)};font-weight:700;">${rc}/10</span>`;
+  }
+
+  return `<div style="margin-top:5px;padding:5px 8px;background:var(--bg);border-left:2px solid var(--accent2);border-radius:3px;">
+      <div style="font-family:'DM Mono',monospace;font-size:8px;letter-spacing:1px;color:var(--accent2);margin-bottom:2px;">${label}${scoreChip}</div>
+      <div style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);line-height:1.5;word-break:break-word;">${parts.join(' · ')}</div>
+    </div>`;
 }
 
 function renderSessionLog() {
@@ -6147,21 +6564,19 @@ function renderSessionLog() {
     const diffStr  = diff !== null ? (diff > 0 ? `+${diff}` : `${diff}`) : null;
     const diffColor = diff > 1 ? 'var(--high)' : diff < -1 ? 'var(--accent2)' : 'var(--muted)';
     const isLast   = i === sessions.length - 1;
-    const c        = s.conditions || {};
-    const condLine = [
-      c.surfFt != null ? `~${c.surfFt}ft` : null,
-      c.swell || null,
-      c.wind ? 'wind ' + c.wind : null,
-      c.waterTemp != null ? Math.round(c.waterTemp) + '°C' : null,
-      c.tide ? `tide ${c.tide.rising ? 'rising' : 'falling'}` : null,
-    ].filter(Boolean).join(' · ');
+    const condHTML = logConditionsHTML(s);
     return `<div style="padding:12px 0;${isLast ? '' : 'border-bottom:1px solid var(--border);'}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
         <div style="flex:1;min-width:0;">
           <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:2px;">${dateStr.toUpperCase()}${todLabel ? ' · ' + todLabel : ''}${didSurf ? '' : ' · <span style="color:var(--accent);">👀 CHECKED</span>'}${s.user ? ` · <span style="color:var(--accent);">${String(s.user).replace(/</g,'&lt;')}</span>` : ''}</div>
           <div style="font-family:'Bebas Neue',sans-serif;font-size:20px;color:var(--text);line-height:1.15;">${s.break}</div>
           ${(() => {
+            const clean = sessionCleanliness(s);
+            const cleanChip = clean
+              ? `<span style="color:${clean.color};font-weight:600;" title="Conditions at session time: ${clean.label}">${clean.icon} ${clean.label}</span>`
+              : null;
             const chips = [
+              cleanChip,
               s.board ? `🏄 ${s.board.replace(/</g, '&lt;')}` : null,
               s.waves != null ? `🌊 ${s.waves} wave${s.waves === 1 ? '' : 's'}` : null,
               s.size ? `📏 ${s.size}ft` : null,
@@ -6171,14 +6586,14 @@ function renderSessionLog() {
               ? `<div style="display:flex;flex-wrap:wrap;gap:4px 10px;font-family:'DM Mono',monospace;font-size:10px;color:var(--accent);margin-top:3px;">${chips.map(c => `<span>${c}</span>`).join('')}</div>`
               : '';
           })()}
-          ${condLine ? `<div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);margin-top:3px;">${condLine}</div>` : ''}
+          ${condHTML}
           ${s.note ? `<div style="font-size:12px;color:var(--text);margin-top:5px;font-style:italic;word-break:break-word;">"${s.note}"</div>` : ''}
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0;">
-          ${didSurf
+          ${s.myScore != null
             ? `<div style="font-family:'Bebas Neue',sans-serif;font-size:34px;color:${myColor};line-height:1;">${s.myScore}<span style="font-size:13px;color:var(--muted);">/10</span></div>`
             : `<div style="font-size:26px;line-height:1;" title="Checked, didn't surf">👀</div>`}
-          ${didSurf && s.algoScore !== null
+          ${s.myScore != null && s.algoScore !== null
             ? `<div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);">app ${s.algoScore}${diffStr ? ` <span style="color:${diffColor};">${diffStr}</span>` : ''}</div>`
             : ''}
           <div style="display:flex;gap:2px;margin-top:2px;">
@@ -6532,6 +6947,19 @@ function _mySessions() { return getSessions().filter(s => s.myScore != null && _
 // Base (uncalibrated) by default, matching how forecast accuracy is measured.
 function scoreFromConditions(breakData, c, applyCalib = false) {
   if (!breakData || !c) return null;
+  // Preferred: the exact scoreBreak inputs frozen at log time (v17.1+). Re-scoring
+  // these under the current model is a faithful recalculation of that session's
+  // forecast score — nothing is re-derived or rounded a second time.
+  if (c.score && (c.score.swell || c.score.winds)) {
+    const forecast = {
+      forecasts: [{ swell: c.score.swell || '', winds: c.score.winds || '' }],
+      _swellDir: c.score.swellDir ?? null,
+      _period:   c.score.period ?? null,
+      _tide:     c.score.tide ?? null,
+    };
+    return scoreBreak(breakData, forecast, false, applyCalib);
+  }
+  // Legacy logs: rebuild the minimal forecast from the flat snapshot fields.
   const swellText = [c.swellDir, c.swellHeight != null ? c.swellHeight + 'm' : '',
                      c.period != null ? Math.round(c.period) + 's' : ''].filter(Boolean).join(' ');
   const windText  = [c.windDir, c.windKmh != null ? Math.round(c.windKmh) + ' km/h' : ''].filter(Boolean).join(' ');
