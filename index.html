@@ -885,18 +885,20 @@
   }
   .intraday-scroll::-webkit-scrollbar { display: none; }
   .intraday-slot {
-    flex: 0 0 auto; min-width: 46px; text-align: center;
+    flex: 0 0 auto; min-width: 50px; text-align: center;
     background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
     padding: 5px 4px; display: flex; flex-direction: column; align-items: center; gap: 1px;
   }
   .intraday-slot-now { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--surface); }
+  .intraday-slot-past { opacity: 0.4; }
   .intraday-slot-now .intraday-time { color: var(--accent); font-weight: 700; letter-spacing: 0.5px; }
   .intraday-time { font-family: 'DM Mono', monospace; font-size: 9px; color: var(--muted); }
   .intraday-score { font-family: 'Bebas Neue', sans-serif; font-size: 22px; line-height: 1; }
   .intraday-wind { font-family: 'DM Mono', monospace; font-size: 9px; line-height: 1; }
-  .intraday-line { display: flex; align-items: center; justify-content: center; gap: 1px; font-family: 'DM Mono', monospace; font-size: 9px; line-height: 1; }
+  .intraday-line { display: flex; align-items: center; justify-content: center; gap: 2px; font-family: 'DM Mono', monospace; font-size: 10px; line-height: 1; margin-top: 1px; }
   .intraday-tag { font-size: 7px; color: var(--muted); opacity: 0.7; margin-right: 1px; }
-  .intraday-kmh { font-family: 'DM Mono', monospace; font-size: 8px; color: var(--muted); }
+  .intraday-kmh { font-family: 'DM Mono', monospace; font-size: 10px; font-weight: 600; color: var(--muted); line-height: 1; }
+  .intraday-gust { font-size: 8px; font-weight: 400; opacity: 0.75; }
   .intraday-surf { font-family: 'Bebas Neue', sans-serif; font-size: 15px; color: var(--accent); line-height: 1; }
 
   /* WIND TREND (planner) */
@@ -1120,7 +1122,9 @@
 
     <!-- TAB: PLANNER -->
     <div class="tab-section" id="tab-planner">
-    <div class="section-label" style="padding-top:16px;">PICK OF THE WEEK</div>
+    <div class="section-label" style="padding-top:16px;">WIND TREND — 7 DAYS</div>
+    <div id="windTrend"></div>
+    <div class="section-label">PICK OF THE WEEK</div>
     <div id="pickOfWeek" style="margin:0 20px 0;"></div>
     <div class="section-label">TOMORROW</div>
     <div id="tomorrowPlannerCard" style="margin:0 20px 0;"></div>
@@ -1142,8 +1146,6 @@
       <canvas id="swellChart"></canvas>
       <div class="chart-labels" id="chartLabels"></div>
     </div>
-    <div class="section-label">WIND TREND — 7 DAYS</div>
-    <div id="windTrend"></div>
     <div class="section-label" id="tideLabel">TIDES — NOOSA HEAD</div>
     <div style="display:flex;gap:8px;padding:0 20px 8px;">
       <button id="btnNoosa" class="station-btn active" onclick="setStation('noosa')" style="font-size:10px;padding:4px 10px;">Noosa</button>
@@ -1487,7 +1489,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '18.2';
+const APP_VERSION = '18.6';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -1594,6 +1596,7 @@ let _userPickedBreak = false; // once the user picks a break manually, auto-sele
 let _wasNightLoad = false;    // true while the last data load was night mode
 let _bestPick = null;         // { idx, score, name, adv } from updateBreakIndicators
 let _windOutlook = null;      // Open-Meteo hourly wind forecast (Brisbane-local times)
+const WIND_CACHE_KEY = 'surfsesh_wind_outlook_v1'; // stale-while-revalidate cache for the above
 let _lastLoadAt = 0;          // epoch ms of the last successful data load
 
 // ─── SHARED HELPERS ─────────────────────────────────────────────────────────
@@ -3421,15 +3424,22 @@ function updateBreakIndicators(forecast, isLive = isActiveHours()) {
  * Short-term wind outlook for the NOW card — Open-Meteo hourly wind, fetched
  * client-side (the worker payload only carries the current AWS observation).
  */
-async function fetchWindOutlook() {
+// Last good outlook, cached in localStorage so a slow/cold Open-Meteo call (the
+// first request can cold-stall ~20s on some networks) doesn't leave the wind
+// views blank — we show the cached outlook instantly and refresh in the
+// background. Reused only while fresh (< 12h) since it's indexed by absolute hour.
+function _loadWindCache() {
   try {
-    // 7 days so the per-day 2-hourly timeline works on every forecast tab
-    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=-26.39&longitude=153.09&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kmh&timezone=Australia%2FBrisbane&forecast_days=7');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    _windOutlook = (await res.json()).hourly || null;
-  } catch (e) {
-    _windOutlook = null;
-  }
+    const o = JSON.parse(localStorage.getItem(WIND_CACHE_KEY) || 'null');
+    if (!o || !o.hourly || !o.hourly.time || !o.hourly.time.length) return null;
+    if (Date.now() - (o.savedAt || 0) > 12 * 3600 * 1000) return null;
+    return o.hourly;
+  } catch { return null; }
+}
+function _saveWindCache(hourly) {
+  try { localStorage.setItem(WIND_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), hourly })); } catch {}
+}
+function _paintWind() {
   renderWindOutlook();
   renderWindTrend();
   // Wind arrived after the panel first rendered — repaint the active tab so its
@@ -3438,6 +3448,33 @@ async function fetchWindOutlook() {
   // Also repaint the planner so its recommendations get concrete best-window
   // timeframes (computeBestWindow needs the hourly wind outlook).
   if (cachedData?.forecast) { try { renderSessionPlanner(cachedData.forecast, cachedData.swell); } catch {} }
+}
+
+async function fetchWindOutlook(attempt = 0) {
+  // Seed from cache immediately so the wind views aren't blank while the network
+  // call (which can cold-stall ~20s) is in flight.
+  if (!_windOutlook) {
+    const cached = _loadWindCache();
+    if (cached) { _windOutlook = cached; _paintWind(); }
+  }
+  try {
+    // 7 days so the per-day 2-hourly timeline works on every forecast tab
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 45000); // generous — first call can be very slow
+    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=-26.39&longitude=153.09&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh&timezone=Australia%2FBrisbane&forecast_days=7', { signal: ctl.signal });
+    clearTimeout(to);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const hourly = (await res.json()).hourly || null;
+    if (hourly && hourly.time && hourly.time.length) {
+      _windOutlook = hourly;
+      _saveWindCache(hourly);
+    }
+  } catch (e) {
+    // Keep whatever we already have (cache/previous). Retry a couple of times with
+    // backoff so a transient failure doesn't blank the wind for the whole session.
+    if (attempt < 2) { setTimeout(() => fetchWindOutlook(attempt + 1), 4000 * (attempt + 1)); return; }
+  }
+  _paintWind();
 }
 
 function renderWindOutlook() {
@@ -3575,8 +3612,6 @@ function intradayTimelineHTML(realDayIdx) {
   const nowHr = getBrisbaneHour();
   let any = false;
   const cells = slots.map(hr => {
-    // Today only: drop 2-hour slots that have already fully passed
-    if (realDayIdx === 0 && nowHr >= hr + 2) return '';
     const tStr = `${dayStr}T${String(hr).padStart(2, '0')}:00`;
     const si = sw.time.indexOf(tStr);
     const wi = wind.time.indexOf(tStr);
@@ -3589,14 +3624,26 @@ function intradayTimelineHTML(realDayIdx) {
     const surfFt = surfM != null ? Math.round(surfM * 3.281 * 2) / 2 : null;
     let wDir = wi >= 0 && wind.wind_direction_10m ? degToCompass(wind.wind_direction_10m[wi]) : null;
     let wKmh = wi >= 0 && wind.wind_speed_10m?.[wi] != null ? Math.round(wind.wind_speed_10m[wi]) : null;
+    let wGust = wi >= 0 && wind.wind_gusts_10m?.[wi] != null ? Math.round(wind.wind_gusts_10m[wi]) : null;
     // The slot covering "now" uses the live observed wind the NOW card shows, so
     // this cell's score equals the break-name rating (which reads this same slot).
     const isNowSlot = realDayIdx === 0 && hr === nowSlotHour();
+    // Today keeps the WHOLE daylight day so the wind-through-the-day is always
+    // complete (the other day tabs show all slots); already-passed slots are
+    // dimmed rather than dropped, with NOW still highlighted and later slots live.
+    const isPast = realDayIdx === 0 && !isNowSlot && nowHr >= hr + 2;
     if (isNowSlot && isActiveHours()) {
       const obs = cachedData?.wind;
-      if (obs && !obs.error && obs.wind_dir) { wDir = obs.wind_dir; if (obs.wind_kmh != null) wKmh = Math.round(obs.wind_kmh); }
+      if (obs && !obs.error && obs.wind_dir) {
+        wDir = obs.wind_dir;
+        if (obs.wind_kmh != null) wKmh = Math.round(obs.wind_kmh);
+        if (obs.wind_gust != null) wGust = Math.round(obs.wind_gust);
+      }
     }
-    const color = windQualityColor(b, wDir);
+    const color = windQualityColor(b, wDir);          // arrow/dir = offshore/onshore quality
+    const strengthCol = windSpeedColor(wKmh);          // number = how blown it is
+    const gustHtml = (wGust != null && wKmh != null && wGust - wKmh >= 5)
+      ? `<span class="intraday-gust">g${wGust}</span>` : '';
     // Per-slot score: reuse scoreBreak with a synthetic forecast built from this
     // hour's swell + wind + tide, so slot scores stay consistent with the app.
     let score = null;
@@ -3610,19 +3657,19 @@ function intradayTimelineHTML(realDayIdx) {
     const scoreHtml = score != null
       ? `<div class="intraday-score" style="color:${scoreColor(score)};">${score}</div>`
       : `<div class="intraday-score" style="color:var(--muted);">–</div>`;
-    return `<div class="intraday-slot${isNowSlot ? ' intraday-slot-now' : ''}">
+    return `<div class="intraday-slot${isNowSlot ? ' intraday-slot-now' : ''}${isPast ? ' intraday-slot-past' : ''}">
       <div class="intraday-time">${isNowSlot ? 'NOW' : fmtHourShort(hr)}</div>
       ${scoreHtml}
       <div class="intraday-surf">${surfFt != null ? surfFt + '<small style="font-size:0.6em;">ft</small>' : '—'}</div>
-      <div class="intraday-line" style="color:${color};">${dirArrow(wDir, 13, color) || '·'}<span>${wDir || '—'}</span></div>
-      <div class="intraday-kmh">${wKmh != null ? wKmh : ''}</div>
+      <div class="intraday-line" style="color:${color};">${dirArrow(wDir, 16, color) || '·'}<span>${wDir || '—'}</span></div>
+      <div class="intraday-kmh" style="color:${strengthCol};">${wKmh != null ? wKmh : ''}${gustHtml}</div>
     </div>`;
   }).join('');
   if (!any) return '';
   return `<div class="intraday-wrap">
     <div class="intraday-head">
       <span class="intraday-label">THROUGH THE DAY</span>
-      <span class="intraday-legend"><span style="color:var(--high);">■</span> offshore <span style="color:rgba(255,110,110,0.95);">■</span> onshore</span>
+      <span class="intraday-legend">↑ <span style="color:var(--high);">offshore</span>/<span style="color:rgba(255,110,110,0.95);">onshore</span> · km/h shaded by strength · g gust</span>
     </div>
     <div class="intraday-scroll">${cells}</div>
   </div>`;
