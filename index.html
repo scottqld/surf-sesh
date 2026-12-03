@@ -637,6 +637,7 @@
     cursor: pointer; transition: all 0.15s; line-height: 1;
   }
   .log-wave-btn.active { background: rgba(0,212,255,0.15); color: var(--accent); border-color: var(--accent); }
+  .log-cond-btn { font-size: 12px; letter-spacing: 0; padding: 9px 1px; min-width: 0; } /* 5 words (Auto+4) share one row */
   .log-mode-btn {
     flex: 1; padding: 11px 6px;
     background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
@@ -915,6 +916,9 @@
   .wind-trend-dir { font-family: 'DM Mono', monospace; font-size: 8px; flex: 1; text-align: left; }
   .wind-trend-kmh { font-family: 'DM Mono', monospace; font-size: 8px; color: var(--muted); min-width: 13px; text-align: right; }
   .wind-trend-empty { font-family: 'DM Mono', monospace; font-size: 9px; color: var(--muted); padding: 10px 20px; }
+  .wind-trend-slot-past { opacity: 0.32; }
+  .wind-trend-day-done { opacity: 0.78; }
+  .wind-trend-donetag { font-size: 7px; color: var(--muted); opacity: 0.8; letter-spacing: 0.5px; }
 
   /* TAB BAR */
   .tab-bar {
@@ -1124,6 +1128,8 @@
     <div class="tab-section" id="tab-planner">
     <div class="section-label" style="padding-top:16px;">WIND TREND — 7 DAYS</div>
     <div id="windTrend"></div>
+    <div class="section-label">PICK OF THE DAY</div>
+    <div id="pickOfDay" style="margin:0 20px 0;"></div>
     <div class="section-label">PICK OF THE WEEK</div>
     <div id="pickOfWeek" style="margin:0 20px 0;"></div>
     <div class="section-label">TOMORROW</div>
@@ -1156,70 +1162,8 @@
 
     <!-- TAB: LOG -->
     <div class="tab-section" id="tab-log">
-      <div class="section-label">RATE YOUR SESSION</div>
-      <div style="margin:0 20px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;">
-        <div style="margin-bottom:14px;">
-          <div class="condition-label" style="margin-bottom:6px;">LOGGING SESSION AT</div>
-          <select id="logBreakSelect" aria-label="Break for this session" onchange="setBreak(+this.value, true); renderSessionLog();"></select>
-        </div>
-        <div style="margin-bottom:14px;">
-          <div class="condition-label" style="margin-bottom:8px;">WHAT ARE YOU LOGGING</div>
-          <div style="display:flex;gap:6px;">
-            <button type="button" id="logModeSurfed" class="log-mode-btn active" onclick="setLogSurfed(true)">🏄 Surfed</button>
-            <button type="button" id="logModeChecked" class="log-mode-btn" onclick="setLogSurfed(false)">👀 Checked only</button>
-          </div>
-        </div>
-        <div style="margin-bottom:14px;">
-          <div class="condition-label" style="margin-bottom:8px;">DATE</div>
-          <input type="date" id="logDate" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;">
-        </div>
-        <div style="margin-bottom:14px;">
-          <div class="condition-label" id="logTimeLabel" style="margin-bottom:8px;">SESSION TIME</div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <input type="time" id="logStartTime" style="flex:1;min-width:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;">
-            <span id="logEndWrap" style="display:contents;">
-              <span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);flex-shrink:0;">to</span>
-              <input type="time" id="logEndTime" style="flex:1;min-width:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;">
-            </span>
-          </div>
-        </div>
-        <div style="margin-bottom:14px;" id="logRowRating">
-          <div class="condition-label" id="logRatingLabel" style="margin-bottom:8px;">YOUR RATING</div>
-          <div id="logScorePicker" style="display:flex;gap:4px;"></div>
-        </div>
-        <div style="margin-bottom:14px;" id="logRowBoard">
-          <div class="condition-label" style="margin-bottom:6px;">BOARD <span style="opacity:0.5;">(optional)</span></div>
-          <select id="logBoard" onchange="onLogBoardChange()"
-            style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;appearance:none;-webkit-appearance:none;cursor:pointer;"></select>
-          <div id="logBoardAddRow" style="display:none;gap:8px;margin-top:8px;">
-            <input type="text" id="logBoardAddInput" autocomplete="off" placeholder="e.g. 9'1 log, 6'2 shortboard…"
-              onkeydown="if(event.key==='Enter'){event.preventDefault();confirmAddLogBoard();}"
-              style="flex:1;min-width:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;">
-            <button type="button" onclick="confirmAddLogBoard()" style="flex-shrink:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 14px;color:var(--accent);font-family:'DM Mono',monospace;font-size:11px;letter-spacing:1px;cursor:pointer;">ADD</button>
-            <button type="button" onclick="cancelAddLogBoard()" title="Cancel" style="flex-shrink:0;background:none;border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--muted);font-family:'DM Mono',monospace;font-size:14px;line-height:1;cursor:pointer;">×</button>
-          </div>
-        </div>
-        <div style="margin-bottom:14px;" id="logRowWaves">
-          <div class="condition-label" style="margin-bottom:8px;">WAVES CAUGHT <span style="opacity:0.5;">(optional)</span></div>
-          <div id="logWavesPicker" style="display:flex;gap:6px;"></div>
-        </div>
-        <div style="margin-bottom:14px;">
-          <div class="condition-label" style="margin-bottom:8px;">SWEEP <span style="opacity:0.5;">(optional)</span></div>
-          <div id="logSweepPicker" style="display:flex;gap:6px;"></div>
-        </div>
-        <div style="margin-bottom:14px;">
-          <div class="condition-label" style="margin-bottom:8px;">SIZE <span style="opacity:0.5;">(ft, optional)</span></div>
-          <div id="logSizePicker" style="display:flex;gap:6px;"></div>
-        </div>
-        <div style="margin-bottom:14px;">
-          <div class="condition-label" style="margin-bottom:8px;">SURFACE <span style="opacity:0.5;">(auto by default)</span></div>
-          <div id="logCondPicker" style="display:flex;gap:6px;"></div>
-        </div>
-        <div style="margin-bottom:16px;">
-          <div class="condition-label" style="margin-bottom:6px;">NOTE <span style="opacity:0.5;">(optional)</span></div>
-          <textarea id="logNote" class="log-note" placeholder="Clean 3ft dawn session, light S wind…"></textarea>
-        </div>
-        <button class="log-submit-btn" id="logSubmitBtn" onclick="commitLogSession()">LOG SESSION</button>
+      <div style="margin:0 20px 6px;">
+        <button class="log-submit-btn" onclick="openLogForm()">➕ LOG A SESSION</button>
       </div>
       <div class="section-label" style="margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
         <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span id="logScopeLabel">PAST SESSIONS</span> <span id="logAccuracy" style="font-size:8px;letter-spacing:1px;opacity:0.55;"></span></span>
@@ -1384,6 +1328,10 @@
 
     <!-- TAB: INSIGHTS -->
     <div class="tab-section" id="tab-insights">
+      <div class="section-label">UPCOMING MATCHES</div>
+      <div id="insightsMatches" style="padding:0 20px 20px;"></div>
+      <div class="section-label">TIME ON THE WATER</div>
+      <div id="insightsTime" style="padding:0 20px 20px;"></div>
       <div class="section-label">FORECAST vs YOU</div>
       <div id="insightsAccuracy" style="padding:0 20px 20px;"></div>
       <div class="section-label">YOUR BOARDS</div>
@@ -1420,6 +1368,14 @@
   #tab-insights .ins-tip{font-family:'DM Mono',monospace;font-size:9px;line-height:1.5;color:var(--muted);margin-top:9px;padding-top:9px;border-top:1px solid var(--border);}
   #tab-insights .ins-tip b{color:var(--high);}
   #tab-insights .ins-foot{font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);line-height:1.5;margin-top:10px;opacity:0.8;}
+  #tab-insights .ins-match{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px;border-left:3px solid var(--high);}
+  #tab-insights .ins-match-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px;}
+  #tab-insights .ins-match-break{font-family:'Bebas Neue',sans-serif;font-size:20px;color:var(--text);line-height:1;}
+  #tab-insights .ins-match-when{font-family:'DM Mono',monospace;font-size:9px;color:var(--accent2);letter-spacing:1px;margin-top:2px;}
+  #tab-insights .ins-match-score{font-family:'Bebas Neue',sans-serif;font-size:24px;line-height:1;flex-shrink:0;}
+  #tab-insights .ins-match-fc{font-family:'DM Mono',monospace;font-size:11px;color:var(--text);line-height:1.5;}
+  #tab-insights .ins-match-ref{font-family:'DM Mono',monospace;font-size:9.5px;color:var(--muted);line-height:1.5;margin-top:6px;padding-top:6px;border-top:1px solid var(--border);}
+  #tab-insights .ins-match-ref b{color:var(--high);}
 </style>
 
 <!-- Bottom sheets live at body level (not inside .app) so they stack above the
@@ -1446,6 +1402,81 @@
       <button onclick="closeScoreExplain()" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:0 4px;">✕</button>
     </div>
     <div id="scoreExplainBody" style="overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;padding-bottom:max(36px, env(safe-area-inset-bottom, 0px) + 20px);"></div>
+  </div>
+</div>
+
+<!-- New-log form sheet — the log-entry fields live here, opened from the Log tab's
+     "LOG A SESSION" button, so the Log tab defaults to just the past-sessions list. -->
+<div id="logFormModal" onclick="if(event.target===this)closeLogForm()" style="display:none;position:fixed;inset:0;z-index:300;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);align-items:flex-end;justify-content:center;">
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px 16px 0 0;width:100%;max-width:540px;padding:20px 20px 0;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-shrink:0;">
+      <span style="font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:1px;color:var(--text);">Rate your session</span>
+      <button onclick="closeLogForm()" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:0 4px;">✕</button>
+    </div>
+    <div style="overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;padding-bottom:max(20px, env(safe-area-inset-bottom, 0px) + 12px);">
+        <div style="margin-bottom:14px;">
+          <div class="condition-label" style="margin-bottom:6px;">LOGGING SESSION AT</div>
+          <select id="logBreakSelect" aria-label="Break for this session" onchange="setBreak(+this.value, true); renderSessionLog();"></select>
+        </div>
+        <div style="margin-bottom:14px;">
+          <div class="condition-label" style="margin-bottom:8px;">WHAT ARE YOU LOGGING</div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" id="logModeSurfed" class="log-mode-btn active" onclick="setLogSurfed(true)">🏄 Surfed</button>
+            <button type="button" id="logModeChecked" class="log-mode-btn" onclick="setLogSurfed(false)">👀 Checked only</button>
+          </div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <div class="condition-label" style="margin-bottom:8px;">DATE</div>
+          <input type="date" id="logDate" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;">
+        </div>
+        <div style="margin-bottom:14px;">
+          <div class="condition-label" id="logTimeLabel" style="margin-bottom:8px;">SESSION TIME</div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input type="time" id="logStartTime" style="flex:1;min-width:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;">
+            <span id="logEndWrap" style="display:contents;">
+              <span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);flex-shrink:0;">to</span>
+              <input type="time" id="logEndTime" style="flex:1;min-width:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;">
+            </span>
+          </div>
+        </div>
+        <div style="margin-bottom:14px;" id="logRowRating">
+          <div class="condition-label" id="logRatingLabel" style="margin-bottom:8px;">YOUR RATING</div>
+          <div id="logScorePicker" style="display:flex;gap:4px;"></div>
+        </div>
+        <div style="margin-bottom:14px;" id="logRowBoard">
+          <div class="condition-label" style="margin-bottom:6px;">BOARD <span style="opacity:0.5;">(optional)</span></div>
+          <select id="logBoard" onchange="onLogBoardChange()"
+            style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;appearance:none;-webkit-appearance:none;cursor:pointer;"></select>
+          <div id="logBoardAddRow" style="display:none;gap:8px;margin-top:8px;">
+            <input type="text" id="logBoardAddInput" autocomplete="off" placeholder="e.g. 9'1 log, 6'2 shortboard…"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();confirmAddLogBoard();}"
+              style="flex:1;min-width:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;">
+            <button type="button" onclick="confirmAddLogBoard()" style="flex-shrink:0;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 14px;color:var(--accent);font-family:'DM Mono',monospace;font-size:11px;letter-spacing:1px;cursor:pointer;">ADD</button>
+            <button type="button" onclick="cancelAddLogBoard()" title="Cancel" style="flex-shrink:0;background:none;border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--muted);font-family:'DM Mono',monospace;font-size:14px;line-height:1;cursor:pointer;">×</button>
+          </div>
+        </div>
+        <div style="margin-bottom:14px;" id="logRowWaves">
+          <div class="condition-label" style="margin-bottom:8px;">WAVES CAUGHT <span style="opacity:0.5;">(optional)</span></div>
+          <div id="logWavesPicker" style="display:flex;gap:6px;"></div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <div class="condition-label" style="margin-bottom:8px;">SWEEP <span style="opacity:0.5;">(optional)</span></div>
+          <div id="logSweepPicker" style="display:flex;gap:6px;"></div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <div class="condition-label" style="margin-bottom:8px;">SIZE <span style="opacity:0.5;">(ft, optional)</span></div>
+          <div id="logSizePicker" style="display:flex;gap:6px;"></div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <div class="condition-label" style="margin-bottom:8px;">SURFACE <span style="opacity:0.5;">(auto by default)</span></div>
+          <div id="logCondPicker" style="display:flex;gap:6px;"></div>
+        </div>
+        <div style="margin-bottom:16px;">
+          <div class="condition-label" style="margin-bottom:6px;">NOTE <span style="opacity:0.5;">(optional)</span></div>
+          <textarea id="logNote" class="log-note" placeholder="Clean 3ft dawn session, light S wind…"></textarea>
+        </div>
+        <button class="log-submit-btn" id="logSubmitBtn" onclick="commitLogSession()">LOG SESSION</button>
+    </div>
   </div>
 </div>
 
@@ -1489,7 +1520,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '18.6';
+const APP_VERSION = '20.9';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -1531,7 +1562,7 @@ let BREAKS = [
     maxScore: 9, sizeCap: 8, bankPenalty: 0, tide: { ideal: 'mid-high', avoid: 'low' }, exposure: 0.50,
     ideal:      { swellDirs: ['NE','ENE','E'],        windDirs: ['S','SSW','SW','WSW'],            swellMin: 0.8, swellMax: 1.2, periodMin: 8 },
     acceptable: { swellDirs: ['NNE','ESE','SE'],      windDirs: ['W','SSE','SE'],                  swellMin: 0.4, swellMax: 1.5, periodMin: 6 },
-    avoid:      { swellDirs: ['N','NW','S'],          windDirs: ['N','NNE','NE','ENE','E'],        swellMin: 0,   swellMax: 9,   periodMin: 0, windPenalty: 2 },
+    avoid:      { swellDirs: ['N','NW','S'],          windDirs: ['N','NNE','NE','ENE','E','ESE'],  swellMin: 0,   swellMax: 9,   periodMin: 0, windPenalty: 2 },
   },
   {
     name: 'First Point', subtitle: 'First Point', region: 'Noosa National Park',
@@ -1539,7 +1570,7 @@ let BREAKS = [
     tide: { ideal: 'low-mid', avoid: 'high' }, pointBreak: true, exposure: 0.55,
     ideal:      { swellDirs: ['ENE','E','NE'],        windDirs: ['S','SSW','SW'],                  swellMin: 0.7, swellMax: 1.0, periodMin: 10 },
     acceptable: { swellDirs: ['ESE','NNE','SE'],      windDirs: ['SSE','SE','WSW','W'],            swellMin: 0.3, swellMax: 1.2, periodMin: 8  },
-    avoid:      { swellDirs: ['N','NW','S'],          windDirs: ['N','NNE','NE','ENE','E'],        swellMin: 0,   swellMax: 9,   periodMin: 0, windPenalty: 3 },
+    avoid:      { swellDirs: ['N','NW','S'],          windDirs: ['N','NNE','NE','ENE','E','ESE'],  swellMin: 0,   swellMax: 9,   periodMin: 0, windPenalty: 3 },
   },
   {
     name: 'Nationals', subtitle: 'Nationals', region: 'Noosa National Park',
@@ -1563,7 +1594,7 @@ let BREAKS = [
     tide: { ideal: 'low-mid', avoid: 'high' }, intermediateAdvanced: true, pointBreak: true, exposure: 0.65,
     ideal:      { swellDirs: ['ENE','E','NE','NNE'],  windDirs: ['S','SSE','SE','SSW'],            swellMin: 0.7, swellMax: 1.2, periodMin: 9  },
     acceptable: { swellDirs: ['ESE','N','NNW','SE'],  windDirs: ['SW','W','ESE'],                  swellMin: 0.4, swellMax: 1.5, periodMin: 7  },
-    avoid:      { swellDirs: ['S','NW'],              windDirs: ['N','NE','ENE','E'],              swellMin: 0,   swellMax: 9,   periodMin: 0, windPenalty: 1 },
+    avoid:      { swellDirs: ['S','NW'],              windDirs: ['N','NE','ENE','E'],              swellMin: 0,   swellMax: 9,   periodMin: 0, windPenalty: 2 },
   },
   {
     name: 'Sunshine Beach', subtitle: 'Sunshine', region: 'Sunshine Beach',
@@ -1750,6 +1781,24 @@ function selectForecastTab(tabIdx) {
     ? '<div id="offshoreWindowPanel"></div>'
     : '';
 
+  // Personal-match badge: does this day's forecast resemble sessions YOU rated
+  // well at this break? (Reuses the Insights matcher; silent unless favourable.)
+  const matchBadge = _matchBadgeHTML(realDayIdx, b);
+
+  // Sweep outlook for THIS day's forecast (today uses live/current conditions,
+  // other days their peak-hour forecast). Silent until the break has enough logs.
+  let sweepLine = '';
+  if (cachedData) {
+    const sweepCond = realDayIdx === 0 ? captureConditions(b) : _forecastCondFor(realDayIdx, b);
+    const whenLbl = realDayIdx === 1 ? 'tomorrow' : realDayIdx >= 2 ? dow.toLowerCase() : null;
+    const raw = sweepCond ? _sweepOutlookHTML(b.name, sweepCond, whenLbl) : '';
+    if (raw) sweepLine = `<div style="margin:0 12px 10px;">${raw}</div>`;
+  }
+
+  // "YOUR READ" — tide fit, size sweet spot, rare-window flag, board pick,
+  // drawn from your own logs at this break. Silent until it has data to speak.
+  const readBlock = _forecastReadHTML(realDayIdx, b);
+
   // NOW tab in day mode: the live conditions card carries swell/wind/surf/score,
   // so the panel only adds what the card doesn't have — weather, day tides, windows.
   const liveCard = document.getElementById('currentCard');
@@ -1773,12 +1822,15 @@ function selectForecastTab(tabIdx) {
           <div class="condition-label">Weather</div>
           <div class="condition-value">${day.weather || '—'}${sstHtml}</div>
         </div>` : '';
-      extrasHost.innerHTML = weatherBox + `${extraPanels}`;
+      extrasHost.innerHTML = matchBadge + weatherBox + sweepLine + readBlock + `${extraPanels}`;
     }
   } else {
     panel.innerHTML = buildForecastPanelBlock(day, {
       scoreId,
       surfId,
+      matchBadge,
+      sweepHtml: sweepLine,
+      readHtml: readBlock,
       bestWindowHtml: bestWindowLineHTML(realDayIdx),
       tides,
       tidesStr,
@@ -2182,6 +2234,7 @@ function buildForecastPanelBlock(day, opts = {}) {
         ${sublabel ? `<div class="current-issued">${sublabel}</div>` : ''}
       </div>`}
     </div>
+    ${opts.matchBadge || ''}
     <div style="margin:0 12px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
       <div style="padding:7px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
         <span style="font-family:'DM Mono',monospace;font-size:9px;letter-spacing:1.5px;color:var(--muted);">● FORECAST</span>
@@ -2210,6 +2263,8 @@ function buildForecastPanelBlock(day, opts = {}) {
       ${extraPanels}
     </div>
     ${opts.bestWindowHtml || ''}
+    ${opts.sweepHtml || ''}
+    ${opts.readHtml || ''}
     ${opts.intradayHtml || ''}
   </div>`;
 }
@@ -2579,7 +2634,6 @@ function setBreak(index, fromUser = false) {
 
   document.getElementById('breakNotes').innerHTML =
     `${contextStr ? `<div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);">${contextStr.replace(/^ · /, '')}</div>` : ''}
-    ${cachedData ? sweepOutlookHTML(b) : ''}
     <div id="aiSummary" style="margin-top:10px;font-size:12px;color:var(--accent);font-style:italic;min-height:0;"></div>`;
 
   requestAnimationFrame(() => {
@@ -3448,6 +3502,8 @@ function _paintWind() {
   // Also repaint the planner so its recommendations get concrete best-window
   // timeframes (computeBestWindow needs the hourly wind outlook).
   if (cachedData?.forecast) { try { renderSessionPlanner(cachedData.forecast, cachedData.swell); } catch {} }
+  // Upcoming Matches needs the wind outlook too — refresh if the user is on Insights.
+  if (typeof currentTab !== 'undefined' && currentTab === 'insights' && typeof renderInsights === 'function') { try { renderInsights(); } catch {} }
 }
 
 async function fetchWindOutlook(attempt = 0) {
@@ -3528,6 +3584,7 @@ function renderWindTrend() {
   const nDays = 7;
   const wd = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
   const slots = [{ h: 8, label: 'AM' }, { h: 12, label: 'MID' }, { h: 15, label: 'PM' }];
+  const nowHr = getBrisbaneHour();   // time-of-day aware: dim today's slots once they've passed
   const cols = [];
   for (let d = 0; d < nDays; d++) {
     const dayStr = getBrisbaneDateStr(d);
@@ -3540,13 +3597,15 @@ function renderWindTrend() {
       if (deg == null) return null;
       const dir = degToCompass(deg);
       const kmh = wind.wind_speed_10m?.[i] != null ? Math.round(wind.wind_speed_10m[i]) : null;
-      return { label: s.label, dir, kmh, col: windSpeedColor(kmh) };
+      const past = (d === 0) && (s.h + 1 <= nowHr);   // slot's hour has fully elapsed today
+      return { label: s.label, dir, kmh, col: windSpeedColor(kmh), past };
     });
+    const allPast = (d === 0) && parts.every(p => !p || p.past);
     if (!parts.some(Boolean)) continue;
-    cols.push(`<div class="wind-trend-day${d === 0 ? ' wind-trend-day-now' : ''}">
-      <div class="wind-trend-daylbl">${lbl}</div>
+    cols.push(`<div class="wind-trend-day${d === 0 ? ' wind-trend-day-now' : ''}${allPast ? ' wind-trend-day-done' : ''}">
+      <div class="wind-trend-daylbl">${lbl}${allPast ? ' <span class="wind-trend-donetag">done</span>' : ''}</div>
       ${parts.map(p => p
-        ? `<div class="wind-trend-slot" title="${p.label}: ${p.dir}${p.kmh != null ? ' ' + p.kmh + ' km/h' : ''}">
+        ? `<div class="wind-trend-slot${p.past ? ' wind-trend-slot-past' : ''}" title="${p.label}: ${p.dir}${p.kmh != null ? ' ' + p.kmh + ' km/h' : ''}${p.past ? ' (passed)' : ''}">
             <span class="wind-trend-slotlbl">${p.label}</span>
             ${dirArrow(p.dir, 14, p.col) || '<span style="display:inline-block;width:14px;"></span>'}
             <span class="wind-trend-dir" style="color:${p.col};">${p.dir}</span>
@@ -3903,15 +3962,74 @@ function getBestTimeHint(b, dayForecast) {
   return '🌅 Best early morning';
 }
 
+// Best contiguous up-to-3-hour window inside a set of hour scores.
+// Returns { start, end, avg } (avg = rounded mean score of the window), or null.
+// Prefers a full 3-hour block; with fewer than 3 contiguous hours it uses the
+// whole tail and flags it `short` (fading-light last window).
+function _bestWindowIn(hourScores) {
+  if (!hourScores || !hourScores.length) return null;
+  let best = null;
+  for (let i = 0; i <= hourScores.length - 3; i++) {
+    const a = hourScores[i], c = hourScores[i + 1], d = hourScores[i + 2];
+    if (c.hr !== a.hr + 1 || d.hr !== a.hr + 2) continue;  // contiguous only
+    const avg = (a.score + c.score + d.score) / 3;
+    if (!best || avg > best.avg) best = { start: a.hr, end: a.hr + 3, avg };
+  }
+  if (best) return { start: best.start, end: best.end, avg: Math.round(best.avg) };
+  const start = hourScores[0].hr, end = hourScores[hourScores.length - 1].hr + 1;
+  const avg = Math.round(hourScores.reduce((s, h) => s + h.score, 0) / hourScores.length);
+  return { start, end, avg, short: true };
+}
+
+// For TODAY only: the best surf window still to come, restricted to the current
+// hour onward — so the plan moves with the clock. Returns:
+//   { start, end, avg, short? }  a window still ahead today
+//   { done: true }               daylight spent — nothing left today
+//   null                         the hourly outlook hasn't loaded yet
+function remainingWindowToday(b) {
+  const hs = dayHourScores(0, b);
+  if (!hs.length) return null;
+  const nowHr = getBrisbaneHour();
+  const rem = hs.filter(h => h.hr >= nowHr);
+  if (!rem.length) return { done: true };
+  return _bestWindowIn(rem);
+}
+
+// Planner score for a break on a forecast day. For today it reflects only the
+// hours still ahead (the best remaining window), so a break whose good window
+// has already passed drops down the plan and later days rise. Other days keep
+// their full-day score. Falls back to the whole-day BOM score before the hourly
+// outlook has loaded.
+function plannerDayScore(b, dayIdx, dayForecast) {
+  if (dayIdx !== 0) return scoreBreak(b, dayForecast);
+  const rw = remainingWindowToday(b);
+  if (!rw) return scoreBreak(b, dayForecast);  // outlook not loaded — day score
+  if (rw.done) return 0;                        // today's surfable hours are over
+  return rw.avg;
+}
+
 // Concrete best-window timeframe for a planned session — the highest-scoring
 // daylight window that day (full score: swell, wind, tide), e.g. "Best 7–10am".
 // Falls back to the qualitative hint before the hourly wind outlook has loaded.
-// For today, flags a window that has already passed.
+// For today it tracks the clock: shows the best window still ahead, a fading-
+// light last window, or defers to tomorrow once today's daylight is spent.
 function getPlanTimeframe(b, dayIdx, dayForecast) {
+  const fmt = h => h === 12 ? '12pm' : h > 12 ? (h - 12) + 'pm' : h + 'am';
+  if (dayIdx === 0) {
+    const rw = remainingWindowToday(b);
+    if (rw) {
+      if (rw.done) {
+        const tw = computeBestWindow(1, b);
+        return tw ? `Today done · best tomorrow ${fmt(tw.start)}–${fmt(tw.end)}`
+                  : 'Today\'s surf window has passed';
+      }
+      return rw.short ? `Last light ${fmt(rw.start)}–${fmt(rw.end)}`
+                      : `Best ${fmt(rw.start)}–${fmt(rw.end)}`;
+    }
+    // outlook not loaded — fall through to the qualitative hint below
+  }
   const w = computeBestWindow(dayIdx, b);
   if (!w) return getBestTimeHint(b, dayForecast);
-  const fmt = h => h === 12 ? '12pm' : h > 12 ? (h - 12) + 'pm' : h + 'am';
-  if (dayIdx === 0 && getBrisbaneHour() >= w.end) return `Best window passed (${fmt(w.start)}–${fmt(w.end)})`;
   return `Best ${fmt(w.start)}–${fmt(w.end)}`;
 }
 
@@ -4076,7 +4194,7 @@ function buildPlannerSessions(forecast) {
     const dayForecast = { forecasts: [day], ...dayScoreAux(forecast, dayIdx) };
     BREAKS.forEach((b, bIdx) => out.push({
       day: day.day, dayIdx, break: b, breakIdx: bIdx,
-      score: scoreBreak(b, dayForecast), dayForecast,
+      score: plannerDayScore(b, dayIdx, dayForecast), dayForecast,
     }));
   });
   return out;
@@ -4092,32 +4210,46 @@ function planForecastConditions(b, dayForecast) {
   const wp = day0.windParsed;
   const windDir = wp?.dir ?? extractDir(shortDir(day0.winds || ''));
   const windKmh = wp?.kmh ?? null;
-  return { swellDir, swellHeight, period, windDir, windKmh };
+  const t = dayForecast._tide;
+  const tideCurrent = (t && t.current != null) ? t.current : null;
+  const tideRising  = (t && typeof t.rising === 'boolean') ? t.rising : null;
+  return { swellDir, swellHeight, period, windDir, windKmh, tideCurrent, tideRising };
 }
 
 function _dirCloseness(a, b) { if (!a || !b) return 0; const d = dirDistance(a, b); return d === 0 ? 1 : d <= 1 ? 0.7 : d === 2 ? 0.4 : 0; }
 
 // Similarity 0..1 between a forecast's conditions and a logged session's snapshot.
+// Weighted factors: swell dir (3), wind dir (2), swell height (2, full→0 over
+// 0.5 m), tide height (2, full→0 over 0.8 m), period (1), tide movement (1).
+// Tide comes from the logged session's `conditions.tide` ({ current metres,
+// rising }); sessions logged before tide was captured simply skip the tide terms
+// and still match on the rest.
 function _condSimilarity(f, c) {
   let sim = 0, w = 0;
   if (f.swellDir && c.swellDir)                       { w += 3; sim += 3 * _dirCloseness(f.swellDir, c.swellDir); }
   if (f.windDir && c.windDir)                         { w += 2; sim += 2 * _dirCloseness(f.windDir, c.windDir); }
-  if (f.swellHeight != null && c.swellHeight != null) { w += 2; sim += 2 * Math.max(0, 1 - Math.abs(f.swellHeight - c.swellHeight) / 0.6); }
+  if (f.swellHeight != null && c.swellHeight != null) { w += 2; sim += 2 * Math.max(0, 1 - Math.abs(f.swellHeight - c.swellHeight) / 0.5); }
+  if (f.tideCurrent != null && c.tide && c.tide.current != null) { w += 2; sim += 2 * Math.max(0, 1 - Math.abs(f.tideCurrent - c.tide.current) / 0.8); }
   if (f.period != null && c.period != null)           { w += 1; sim += 1 * Math.max(0, 1 - Math.abs(f.period - c.period) / 4); }
+  if (f.tideRising != null && c.tide && typeof c.tide.rising === 'boolean') { w += 1; sim += 1 * (f.tideRising === c.tide.rising ? 1 : 0); }
   return w ? sim / w : 0;
 }
 
-// Best matching past session at this break for the forecast day (shared log).
+// Best matching past sessions at this break for the forecast day (shared log).
+// Only genuinely close sessions are cited — similarity must clear 0.75 (a
+// "strong" cluster is ≥0.85). `matches` keeps each session's own similarity so
+// the pick can show a per-row match %.
+const PLAN_MATCH_MIN = 0.75;
 function planLogMatch(b, dayForecast) {
   const f = planForecastConditions(b, dayForecast);
   const past = getSessions().filter(s => s.break === b.name && s.myScore != null && s.conditions && s.conditions.swellDir);
   if (!past.length) return null;
   const scored = past.map(s => ({ s, sim: _condSimilarity(f, s.conditions) }))
-    .filter(x => x.sim >= 0.6)
+    .filter(x => x.sim >= PLAN_MATCH_MIN)
     .sort((a, b) => b.sim - a.sim);
   if (!scored.length) return null;
   const avg = scored.reduce((a, x) => a + x.s.myScore, 0) / scored.length;
-  return { best: scored[0].s, sim: scored[0].sim, n: scored.length, avg };
+  return { best: scored[0].s, sim: scored[0].sim, n: scored.length, avg, matches: scored.map(x => ({ s: x.s, sim: x.sim })) };
 }
 
 // Suggest a board from sessions rated ≥5 in similar conditions at this break,
@@ -4167,6 +4299,163 @@ function planSmartChips(b, dayForecast) {
   return `<div style="display:flex;flex-wrap:wrap;gap:3px 10px;font-family:'DM Mono',monospace;font-size:9px;margin-top:3px;">${chips.join('')}</div>`;
 }
 
+// Session duration as a short label ("2h 17m") from its start/end times, or ''.
+function _logDur(s) {
+  const toMin = (t) => { if (!t) return null; const [h, m] = String(t).split(':').map(Number); return isNaN(h) ? null : h * 60 + (m || 0); };
+  const a = toMin(s.startTime), b = toMin(s.endTime);
+  return (a != null && b != null && b > a) ? _fmtDur(b - a) : '';
+}
+
+// Plain-language "why this pick" — the main swell/wind driver, how decisively it
+// beats the next break, and what YOUR past logged sessions at this break in
+// similar conditions say. pool = the candidate sessions it won against; scope
+// 'day' | 'week' only tweaks the wording. Robust to missing forecast/log data.
+function buildPickReason(best, pool, scope) {
+  const b = best.break;
+  const f = planForecastConditions(b, best.dayForecast);
+  const sH = f.swellHeight != null ? estimateSurfHeight(f.swellHeight, b.exposure, f.swellDir, b, f.period) : null;
+  const ft = sH != null ? Math.round(sH * 3.281 * 2) / 2 : null;
+  const sizeStr = ft != null && ft >= 1 ? `~${ft}ft` : null;
+
+  // Swell
+  let swell = '';
+  if (f.swellDir) {
+    if (b.ideal.swellDirs.includes(f.swellDir))           swell = `the ${f.swellDir} swell is bang-on ${b.pointBreak ? 'for the point' : 'here'}`;
+    else if (b.acceptable.swellDirs.includes(f.swellDir)) swell = `the ${f.swellDir} swell works ${b.pointBreak ? 'for the point' : 'here'}`;
+    else                                                  swell = `it makes the most of the ${f.swellDir} swell`;
+    if (sizeStr) swell += ` at ${sizeStr}`;
+  } else if (sizeStr) swell = `${sizeStr} of swell on tap`;
+  if (f.period != null && f.period >= 11) swell += `${swell ? ', ' : ''}${Math.round(f.period)}s groundswell adding push`;
+
+  // Wind
+  let wind = '';
+  if (f.windDir && b.ideal.windDirs.includes(f.windDir)) wind = `${f.windDir} wind is offshore and grooming it`;
+  else if (f.windKmh != null && f.windKmh < 12)          wind = `winds stay light so it holds its shape`;
+  else if (f.windDir)                                    wind = `the ${f.windDir} wind${f.windKmh ? ` at ${f.windKmh}km/h` : ''} is the trade-off, but it's still the pick`;
+
+  // Comparative margin vs the next different break
+  const runner = (pool || []).slice().sort((a, c) => c.score - a.score).find(s => s.breakIdx !== best.breakIdx);
+  let compare = '';
+  if (runner) {
+    const gap = best.score - runner.score;
+    if (gap >= 3)      compare = 'clearly ahead of everywhere else';
+    else if (gap >= 1) compare = `just ahead of ${runner.break.name}`;
+    else               compare = `neck-and-neck with ${runner.break.name}, but it edges it`;
+  }
+
+  // Tide — now a match factor, so note where it sits vs this break's ideal band.
+  let tideBit = '';
+  if (f.tideCurrent != null && b.tide && b.tide.ideal) {
+    const band = f.tideCurrent < 0.7 ? 'low' : f.tideCurrent > 1.4 ? 'high' : 'mid';
+    const move = f.tideRising === true ? ' and rising' : f.tideRising === false ? ' and dropping' : '';
+    tideBit = b.tide.ideal.includes(band)
+      ? `Tide's ${band}${move}, right in ${b.pointBreak ? 'the point' : 'this break'}'s window`
+      : `Tide's ${band}${move} — ${b.tide.avoid === band ? 'not this break\'s best, but it still rates top' : 'a touch off ideal here, but still the pick'}`;
+  }
+
+  let s1 = [swell, wind].filter(Boolean).join(', and ');
+  if (s1) s1 = s1.charAt(0).toUpperCase() + s1.slice(1) + '.';
+  if (tideBit) s1 += (s1 ? ' ' : '') + tideBit + '.';
+  const tail = compare ? ` ${compare.charAt(0).toUpperCase() + compare.slice(1)}${scope === 'day' ? ' for the hours ahead.' : ' this week.'}` : '';
+  const prose = ((s1 + tail).trim()) || `Top-scoring break ${scope === 'day' ? 'for the hours ahead today' : 'in the 7-day forecast'}.`;
+  const proseHtml = `<div style="font-family:'DM Mono',monospace;font-size:10px;color:var(--text);opacity:0.86;line-height:1.5;margin-top:7px;">${prose}</div>`;
+
+  // Previous logged sessions at this break in similar conditions — with details
+  // (score, date, board, how long, waves, note) for the closest few.
+  const esc = (x) => String(x).replace(/</g, '&lt;');
+  let logHtml = '';
+  const m = planLogMatch(b, best.dayForecast);
+  if (m && m.matches && m.matches.length) {
+    const avg = Math.round(m.avg * 10) / 10;
+    // Quality flag — is the pick backed by GOOD, consistent logs, or a mixed bag?
+    const scores = m.matches.map(x => x.s.myScore);
+    const lo = Math.min(...scores), hi = Math.max(...scores);
+    const good = (m.n >= 2) ? (avg >= 6 && lo >= 5) : (m.matches[0].s.myScore >= 6);
+    const flagText = good
+      ? (m.n >= 2
+          ? `You rate these conditions well — ${avg}/10 across ${m.n} close session${m.n > 1 ? 's' : ''}${hi > lo ? ` (${lo}–${hi})` : ''}.`
+          : `You scored ${m.matches[0].s.myScore}/10 here in conditions this close.`)
+      : (m.n >= 2
+          ? `Mixed history — you've scored ${lo}–${hi}/10 in conditions like these.`
+          : `Your one close session here scored ${m.matches[0].s.myScore}/10.`);
+    const flag = `<div style="color:${good ? 'var(--high)' : 'var(--warn)'};margin-bottom:2px;">${good ? '✓' : '⚠'} ${flagText}</div>`;
+    const lead = `<div style="color:var(--muted);opacity:0.85;">Your closest logged session${m.n > 1 ? 's' : ''} here:</div>`;
+    const rows = m.matches.slice(0, 3).map(x => {
+      const s = x.s;
+      const pct = Math.round(x.sim * 100);
+      const when = new Date(s.ts).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+      const bits = [
+        `<b style="color:var(--text);">${s.myScore}/10</b>`,
+        `<span style="color:var(--accent);">${pct}% match</span>`,
+        when,
+        (s.board && String(s.board).trim()) ? esc(s.board) : null,
+        _logDur(s) || null,
+        (s.waves && s.waves > 0) ? `${s.waves} ${s.waves === 1 ? 'wave' : 'waves'}` : null,
+        (s.clientId !== clientId() && s.user) ? `by ${esc(s.user)}` : null,
+      ].filter(Boolean).join(' · ');
+      const note = s.note ? esc(s.note).replace(/\s+/g, ' ').trim() : '';
+      const noteStr = note ? ` <span style="opacity:0.85;">“${note.length > 52 ? note.slice(0, 52) + '…' : note}”</span>` : '';
+      return `<div style="margin-top:4px;">▪ ${bits}${noteStr}</div>`;
+    }).join('');
+    const more = m.n > 3 ? `<div style="margin-top:4px;opacity:0.7;">+ ${m.n - 3} more close match${m.n - 3 > 1 ? 'es' : ''}</div>` : '';
+    logHtml = `<div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);line-height:1.5;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">${flag}${lead}${rows}${more}</div>`;
+  } else {
+    const past = getSessions().filter(s => s.break === b.name && s.myScore != null);
+    if (past.length) logHtml = `<div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);line-height:1.5;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">📊 New conditions for you — no close match among your ${past.length} logged session${past.length > 1 ? 's' : ''} here.</div>`;
+  }
+
+  return proseHtml + logHtml;
+}
+
+// Pick of the day — today's best break for the hours STILL AHEAD. Because the
+// planner scores today off its remaining window (plannerDayScore), this card
+// shifts through the day: the best break and its score change as windows pass,
+// and once the daylight is spent it hands off to tomorrow's pick. Re-rendered on
+// every planner render (data load, hourly reload, and each time the Plan tab is
+// opened), so it always reflects the current hour.
+function renderPickOfDay(forecast, sessions) {
+  const el = document.getElementById('pickOfDay'); if (!el) return;
+  const list = sessions || buildPlannerSessions(forecast);
+  const todays = list.filter(s => s.dayIdx === 0);
+  if (!todays.length) { el.innerHTML = ''; return; }
+  const best = todays.slice().sort((a, b) => b.score - a.score)[0];
+
+  // Daylight spent (plannerDayScore returns 0 once today's surfable hours are
+  // over) — point at tomorrow's pick instead of a dead window.
+  if (best.score <= 0) {
+    const tmrw = list.filter(s => s.dayIdx === 1).sort((a, b) => b.score - a.score)[0];
+    const tHint = tmrw ? getPlanTimeframe(tmrw.break, 1, tmrw.dayForecast) : '';
+    el.innerHTML = `<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;">
+      <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:1.5px;margin-bottom:5px;">🌙 THAT'S A WRAP FOR TODAY</div>
+      <div style="font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);line-height:1.5;">Today's surfable light is gone.${tmrw ? ` Tomorrow's pick: <b style="color:var(--text);">${tmrw.break.name}</b> — ${tHint}.` : ''}</div>
+    </div>`;
+    return;
+  }
+
+  const sColor   = scoreColor(best.score);
+  const tags     = planWhyTags(best.break, best.dayForecast);
+  const timeHint = getPlanTimeframe(best.break, 0, best.dayForecast);
+  const smart    = planSmartChips(best.break, best.dayForecast);
+  const reason   = buildPickReason(best, todays, 'day');
+  const kicker   = best.score < 5 ? 'BEST OF WHAT\'S LEFT TODAY' : 'BEST RIGHT NOW';
+  el.innerHTML = `<div onclick="setBreak(${best.breakIdx}, true);switchTab('conditions');" style="background:linear-gradient(135deg, rgba(14,165,233,0.14), var(--surface));border:1px solid ${sColor};border-radius:14px;padding:16px;cursor:pointer;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+      <div style="min-width:0;flex:1;">
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--accent);letter-spacing:1.5px;margin-bottom:3px;">☀ ${kicker}</div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:26px;color:var(--text);line-height:1.1;">${best.break.name}</div>
+        ${tags.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px 8px;font-family:'DM Mono',monospace;font-size:10px;color:var(--accent);margin-top:5px;">${tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
+        ${reason}
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);margin-top:6px;">🕐 ${timeHint}</div>
+        ${smart}
+      </div>
+      <div style="text-align:center;flex-shrink:0;">
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:44px;color:${sColor};line-height:0.9;">${best.score}</div>
+        <div style="font-family:'DM Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:1px;">/10</div>
+      </div>
+    </div>
+  </div>`;
+}
+
 // Pick of the week — the single best forecast window, promoted with the "why".
 function renderPickOfWeek(forecast, sessions) {
   const el = document.getElementById('pickOfWeek'); if (!el) return;
@@ -4180,13 +4469,15 @@ function renderPickOfWeek(forecast, sessions) {
   const tags = planWhyTags(best.break, best.dayForecast);
   const timeHint = getPlanTimeframe(best.break, best.dayIdx, best.dayForecast);
   const smart = planSmartChips(best.break, best.dayForecast);
+  const reason = buildPickReason(best, list, 'week');
   el.innerHTML = `<div onclick="setBreak(${best.breakIdx}, true);switchTab('conditions');" style="background:linear-gradient(135deg, rgba(249,115,22,0.10), var(--surface));border:1px solid ${sColor};border-radius:14px;padding:16px;cursor:pointer;">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
       <div style="min-width:0;flex:1;">
         <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--accent2);letter-spacing:1.5px;margin-bottom:3px;">★ ${String(best.day).toUpperCase()}</div>
         <div style="font-family:'Bebas Neue',sans-serif;font-size:26px;color:var(--text);line-height:1.1;">${best.break.name}</div>
         ${tags.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px 8px;font-family:'DM Mono',monospace;font-size:10px;color:var(--accent);margin-top:5px;">${tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
-        <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);margin-top:4px;">🕐 ${timeHint}</div>
+        ${reason}
+        <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);margin-top:6px;">🕐 ${timeHint}</div>
         ${smart}
       </div>
       <div style="text-align:center;flex-shrink:0;">
@@ -4241,7 +4532,8 @@ function renderSessionPlanner(forecast, swell) {
 
   const days = forecast.forecasts || [];
   const sessions = buildPlannerSessions(forecast);
-  // Pick-of-the-week hero + week grid share the same computed matrix.
+  // Pick-of-the-day + pick-of-the-week heroes + week grid share the same matrix.
+  renderPickOfDay(forecast, sessions);
   renderPickOfWeek(forecast, sessions);
   renderWeekGrid(forecast, sessions);
   renderWindTrend();
@@ -5356,10 +5648,11 @@ let _logScore = null;
 let _logWaves = null; // selected waves-caught bucket (0, 1, 2, 3, '5+', '10+') or null
 let _logSweep = null; // your sweep/current call: 'None' | 'Slight' | 'Strong'
 let _logSize  = null; // your observed size bucket (ft): '<1'..'6+'
-let _logCond = 'auto'; // manual surface call — 'auto' defers to the wind guess; else 'messy'|'clean'|'glassy'
-const COND_OPTS = [ // Auto (default) + 3 divergent surface calls, overriding the auto guess on the card
+let _logCond = 'auto'; // manual surface call — 'auto' defers to the wind guess; else 'messy'|'bumpy'|'clean'|'glassy'
+const COND_OPTS = [ // Auto (default) + 4 divergent surface calls (worst→best), overriding the auto guess on the card
   { v: 'auto',   label: 'Auto'   },
   { v: 'messy',  label: 'Messy'  },
+  { v: 'bumpy',  label: 'Bumpy'  }, // between messy and clean — textured/lumpy but surfable
   { v: 'clean',  label: 'Clean'  },
   { v: 'glassy', label: 'Glassy' },
 ];
@@ -5373,7 +5666,7 @@ let _ieScore = null;          // inline-edit draft rating
 let _ieWaves = null;          // inline-edit draft waves bucket
 let _ieSweep = null;          // inline-edit draft sweep
 let _ieSize  = null;          // inline-edit draft size
-let _ieCond  = 'auto';        // inline-edit draft surface call ('auto'|'messy'|'clean'|'glassy')
+let _ieCond  = 'auto';        // inline-edit draft surface call ('auto'|'messy'|'bumpy'|'clean'|'glassy')
 let _logShowAll = true; // Past Sessions scope: show every break by default, narrow via toggle
 
 function toggleLogScope() {
@@ -5936,10 +6229,23 @@ function initLogTab() {
   cancelAddLogBoard();
 }
 
+// The log-entry fields live in a bottom-sheet so the Log tab defaults to just the
+// past-sessions list. Opening resets the form (initLogTab) for a fresh entry.
+function openLogForm() {
+  initLogTab();
+  const m = document.getElementById('logFormModal');
+  if (m) m.style.display = 'flex';
+}
+function closeLogForm() {
+  const m = document.getElementById('logFormModal');
+  if (m) m.style.display = 'none';
+}
+
 // ─── BOARDS / QUIVER ────────────────────────────────────────────────────────
 // The user's own list of boards, plus any typed into past logs. Managed in
 // Settings and offered as autocomplete when logging a session.
 const BOARDS_STORE_KEY = 'surfsesh_boards_v1';
+let _editingBoard = null; // name of the quiver board being renamed inline, or null
 
 function getBoards() {
   try { const a = JSON.parse(localStorage.getItem(BOARDS_STORE_KEY) || '[]'); return Array.isArray(a) ? a : []; }
@@ -5972,6 +6278,43 @@ function removeBoard(name) {
   renderBoardsManager();
   refreshBoardPickers();
 }
+// Inline rename of a quiver board. Also renames the board on YOUR OWN past
+// sessions so stats/insights stay grouped (other users' logs are untouched).
+function startEditBoard(name) {
+  _editingBoard = name;
+  renderBoardsManager();
+  const i = document.getElementById('editBoardInput');
+  if (i) { i.focus(); i.select(); }
+}
+function cancelEditBoard() { _editingBoard = null; renderBoardsManager(); }
+function saveEditBoard(oldName) {
+  const i = document.getElementById('editBoardInput');
+  renameBoard(oldName, i ? i.value : '');
+}
+function renameBoard(oldName, rawNew) {
+  const newName = (rawNew || '').trim();
+  _editingBoard = null;
+  if (!newName || newName === oldName) { renderBoardsManager(); return; }
+  // Quiver: swap the name, dedupe case-insensitively (merge if the target exists)
+  const out = [];
+  getBoards().forEach(b => {
+    const nm = (b === oldName) ? newName : b;
+    if (!out.some(x => x.toLowerCase() === nm.toLowerCase())) out.push(nm);
+  });
+  saveBoards(out);
+  // Your own sessions logged on the old name follow the rename
+  const all = getAllSessionsRaw();
+  const changed = [];
+  all.forEach(s => {
+    if (s && !s.deleted && _isMine(s) && (s.board || '').trim() === oldName) {
+      s.board = newName; s.updatedAt = Date.now(); changed.push(s);
+    }
+  });
+  if (changed.length) { saveSessionsRaw(all); pushSessions(changed); }
+  renderBoardsManager();
+  refreshBoardPickers();
+  try { renderSessionLog(); renderBoardStats(); if (typeof currentTab !== 'undefined' && currentTab === 'insights') renderInsights(); } catch {}
+}
 function renderBoardsManager() {
   const list = document.getElementById('boardsList');
   if (!list) return;
@@ -5980,9 +6323,20 @@ function renderBoardsManager() {
     ? boards.map(b => {
         const esc = b.replace(/</g, '&lt;');
         const js  = b.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);">
+        if (_editingBoard === b) {
+          const attr = b.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+          return `<div style="display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border);">
+            <input id="editBoardInput" value="${attr}" style="flex:1;min-width:0;background:var(--surface2);border:1px solid var(--accent);border-radius:8px;padding:7px 9px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;" onkeydown="if(event.key==='Enter'){saveEditBoard('${js}');}else if(event.key==='Escape'){cancelEditBoard();}">
+            <button onclick="saveEditBoard('${js}')" style="flex-shrink:0;background:var(--accent);border:none;border-radius:6px;color:#04121a;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:1px;padding:7px 10px;cursor:pointer;">SAVE</button>
+            <button onclick="cancelEditBoard()" style="flex-shrink:0;background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);font-size:16px;cursor:pointer;padding:3px 7px;line-height:1;" title="Cancel">×</button>
+          </div>`;
+        }
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--border);">
           <span style="font-family:'DM Mono',monospace;font-size:13px;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🏄 ${esc}</span>
-          <button onclick="removeBoard('${js}')" style="flex-shrink:0;background:none;border:none;color:var(--muted);font-size:18px;cursor:pointer;padding:2px 4px;line-height:1;opacity:0.5;" title="Remove">×</button>
+          <div style="flex-shrink:0;display:flex;align-items:center;gap:2px;">
+            <button onclick="startEditBoard('${js}')" style="background:none;border:none;color:var(--muted);font-size:14px;cursor:pointer;padding:2px 6px;line-height:1;opacity:0.6;" title="Rename">✎</button>
+            <button onclick="removeBoard('${js}')" style="background:none;border:none;color:var(--muted);font-size:18px;cursor:pointer;padding:2px 4px;line-height:1;opacity:0.5;" title="Remove">×</button>
+          </div>
         </div>`;
       }).join('')
     : `<div style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">No boards yet — add one above.</div>`;
@@ -6101,13 +6455,13 @@ function paintPills(containerId, options, selected) {
 function selectLogSweep(i) { const v = SWEEP_OPTIONS[i]; _logSweep = (_logSweep === v) ? null : v; paintPills('logSweepPicker', SWEEP_OPTIONS, _logSweep); }
 function selectLogSize(i)  { const v = SIZE_OPTIONS[i];  _logSize  = (_logSize  === v) ? null : v; paintPills('logSizePicker',  SIZE_OPTIONS,  _logSize);  }
 
-// Surface call picker (Auto / Messy / Clean / Glassy) — labels shown, lowercase
-// value stored. Auto is the default and always selected (no tap-to-clear).
+// Surface call picker (Auto / Messy / Bumpy / Clean / Glassy) — labels shown,
+// lowercase value stored. Auto is the default and always selected (no tap-to-clear).
 function renderCondPills(containerId, selected, fnName) {
   const c = document.getElementById(containerId);
   if (!c) return;
   c.innerHTML = COND_OPTS.map((o, i) =>
-    `<button class="log-wave-btn${o.v === selected ? ' active' : ''}" onclick="${fnName}(${i})">${o.label}</button>`
+    `<button class="log-wave-btn log-cond-btn${o.v === selected ? ' active' : ''}" onclick="${fnName}(${i})">${o.label}</button>`
   ).join('');
 }
 function selectLogCond(i) { _logCond = COND_OPTS[i].v; renderCondPills('logCondPicker', _logCond, 'selectLogCond'); }
@@ -6165,6 +6519,125 @@ function captureConditions(b) {
     // Raw scoreBreak inputs for faithful re-scoring under a future model.
     score,
   };
+}
+
+// ─── BACKDATED LOGS: RECONSTRUCT HISTORICAL CONDITIONS ─────────────────────
+// A session logged on the day it's surfed captures a live `conditions` snapshot
+// (captureConditions). A BACKDATED log can't — so it stored conditions:null and
+// never fed the personal read, calibration, accuracy or the sweep predictor.
+// This rebuilds a faithful snapshot for a past date/hour from Open-Meteo's
+// historical swell (marine) + wind, plus the tide table when the date's cached.
+
+// Small transient toast for async status (reconstruction runs after the log saves).
+function _toast(msg, ms = 2800) {
+  let t = document.getElementById('_sjToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = '_sjToast';
+    t.style.cssText = "position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:9999;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-family:'DM Mono',monospace;font-size:11px;line-height:1.4;padding:8px 14px;border-radius:20px;box-shadow:0 4px 16px rgba(0,0,0,0.18);max-width:88vw;text-align:center;transition:opacity .25s;";
+    document.body.appendChild(t);
+  }
+  t.textContent = msg; t.style.opacity = '1';
+  clearTimeout(t._h); t._h = setTimeout(() => { t.style.opacity = '0'; }, ms);
+}
+
+// Interpolated tide at a past date (YYYY-MM-DD) + local hour, from the cached
+// Noosa tide table — same cosine interpolation as tideAtHour. null if the date
+// isn't in the cached window (older backdates), so tide-fit just won't apply.
+function _tideForDateHour(dateStr, hr) {
+  const tides = cachedData?.tides?.noosa?.tides;
+  if (!tides?.length) return null;
+  const [y, m, d] = dateStr.split('-');
+  const dmy = `${d}/${m}/${y}`;
+  const day = tides.filter(t => t.date === dmy).map(t => {
+    const [h, mm] = t.time.split(':').map(Number);
+    return { min: h * 60 + mm, time: t.time, height: parseFloat(t.height), type: t.type };
+  }).sort((a, b) => a.min - b.min);
+  if (day.length < 2) return null;
+  const slotMin = hr * 60;
+  let prev = null, next = null;
+  for (const t of day) { if (t.min <= slotMin) prev = t; else { next = t; break; } }
+  if (!prev || !next) return null;
+  const span = next.min - prev.min;
+  const cosT = span > 0 ? (1 - Math.cos(Math.PI * (slotMin - prev.min) / span)) / 2 : 0;
+  // Carry the surrounding tide-event types + times (same shape as the live
+  // captureConditions tideSnap) so the log's forecast block can show the nearest.
+  return { current: +(prev.height + (next.height - prev.height) * cosT).toFixed(2), rising: next.type === 'High',
+    prev: prev.type, prevTime: prev.time, next: next.type, nextTime: next.time };
+}
+
+// Fetch Open-Meteo historical swell + wind for a past date/hour at Noosa and
+// return a `conditions`-shaped snapshot (flat fields — scoreFromConditions'
+// legacy path scores these faithfully). null if neither source had the hour.
+async function reconstructConditions(b, dateStr, hr) {
+  const base = 'latitude=-26.39&longitude=153.09&timezone=Australia%2FBrisbane';
+  const tStr = `${dateStr}T${String(hr).padStart(2, '0')}:00`;
+  const grab = async (url) => {
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const res = await fetch(url, { signal: ctl.signal });
+      clearTimeout(to);
+      if (!res.ok) return null;
+      return (await res.json()).hourly || null;
+    } catch { clearTimeout(to); return null; }
+  };
+  const grabFirst = async (urls) => {
+    for (const u of urls) { const h = await grab(u); if (h?.time && h.time.indexOf(tStr) >= 0) return h; }
+    return null;
+  };
+  // Wind: the forecast endpoint covers ~92 days back; ERA5 archive covers older.
+  const windUrls = [
+    `https://api.open-meteo.com/v1/forecast?${base}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh&start_date=${dateStr}&end_date=${dateStr}`,
+    `https://archive-api.open-meteo.com/v1/archive?${base}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh&start_date=${dateStr}&end_date=${dateStr}`,
+  ];
+  const swellUrls = [
+    `https://marine-api.open-meteo.com/v1/marine?${base}&hourly=wave_height,wave_period,wave_direction&start_date=${dateStr}&end_date=${dateStr}`,
+  ];
+  const [wind, sw] = await Promise.all([grabFirst(windUrls), grabFirst(swellUrls)]);
+  const wi = wind?.time ? wind.time.indexOf(tStr) : -1;
+  const si = sw?.time ? sw.time.indexOf(tStr) : -1;
+  if (wi < 0 && si < 0) return null;
+  const windDir  = wi >= 0 && wind.wind_direction_10m ? degToCompass(wind.wind_direction_10m[wi]) : null;
+  const windKmh  = wi >= 0 && wind.wind_speed_10m?.[wi] != null ? Math.round(wind.wind_speed_10m[wi]) : null;
+  const windGust = wi >= 0 && wind.wind_gusts_10m?.[wi] != null ? Math.round(wind.wind_gusts_10m[wi]) : null;
+  const swellHeight = si >= 0 && sw.wave_height?.[si]    != null ? sw.wave_height[si] : null;
+  const period      = si >= 0 && sw.wave_period?.[si]    != null ? sw.wave_period[si] : null;
+  const swellDir    = si >= 0 && sw.wave_direction?.[si] != null ? degToCompass(sw.wave_direction[si]) : null;
+  const surfM  = swellHeight != null ? estimateSurfHeight(swellHeight, b.exposure, swellDir, b, period) : null;
+  const surfFt = surfM != null ? Math.round(surfM * 3.281 * 2) / 2 : null;
+  return {
+    swellDir, swellHeight, period,
+    windDir, windKmh, windGust,
+    tide: _tideForDateHour(dateStr, hr),
+    waterTemp: null, surfFt,
+    reconstructed: true,   // historical rebuild, not a live capture
+  };
+}
+
+// Reconstruct in the background after a backdated log saves, then patch the
+// record (conditions + algoScore), re-sync, and refresh so the counter/read
+// and calibration pick it up.
+async function _reconstructAndPatch(id, b, dateStr, hr) {
+  _toast('⏳ Fetching conditions for that date…', 9000);
+  let cond = null;
+  try { cond = await reconstructConditions(b, dateStr, hr); } catch { cond = null; }
+  if (!cond) { _toast("Couldn't fetch past conditions for that date"); return; }
+  const all = getAllSessionsRaw();
+  const rec = all.find(s => s.id === id);
+  if (!rec || rec.deleted) return;
+  rec.conditions = cond;
+  if (rec.myScore != null) rec.algoScore = scoreFromConditions(b, cond, false);
+  rec.updatedAt = Date.now();
+  saveSessionsRaw(all);
+  pushSessions([rec]);
+  recomputeCalibration();
+  syncCalibrationToServer();
+  renderSessionLog();
+  if (cachedData) setBreak(currentBreak);
+  const bits = [cond.swellDir, cond.swellHeight != null ? cond.swellHeight.toFixed(1) + 'm' : null,
+                cond.windDir ? cond.windDir + (cond.windKmh != null ? ' ' + cond.windKmh + 'km/h' : '') : null].filter(Boolean).join(' · ');
+  _toast('✓ Conditions added' + (bits ? ' — ' + bits : ''));
 }
 
 function commitLogSession() {
@@ -6261,6 +6734,15 @@ function commitLogSession() {
   renderCalibration();
   renderBoardStats();
   if (cachedData) setBreak(currentBreak); // apply any updated calibration to visible scores
+  closeLogForm(); // entry saved — dismiss the sheet back to the past-sessions list
+
+  // Backdated log → no live snapshot was captured. Rebuild it from Open-Meteo
+  // history in the background so it still feeds the read, accuracy & calibration.
+  if (!isToday && rec.myScore != null) {
+    const hm = (startTime || '').match(/^(\d{1,2}):/);
+    const hr = hm ? Math.max(0, Math.min(23, parseInt(hm[1], 10))) : 8;
+    _reconstructAndPatch(rec.id, b, dateStr, hr);
+  }
 }
 
 // ─── INLINE SESSION EDITING ─────────────────────────────────────────────────
@@ -6274,7 +6756,7 @@ function editInline(id) {
   _ieWaves = s.waves ?? null;
   _ieSweep = s.sweep ?? null;
   _ieSize  = s.size ?? null;
-  _ieCond  = (s.cond === 'messy' || s.cond === 'clean' || s.cond === 'glassy')
+  _ieCond  = (s.cond === 'messy' || s.cond === 'bumpy' || s.cond === 'clean' || s.cond === 'glassy')
     ? s.cond
     : (typeof s.clean === 'boolean' ? (s.clean ? 'clean' : 'messy') : 'auto'); // migrate legacy boolean
   renderSessionLog();
@@ -6376,6 +6858,51 @@ function saveInline(id) {
   renderCalibration();
   renderBoardStats();
   if (cachedData) setBreak(currentBreak); // apply any updated calibration to visible scores
+
+  // If editing turned this into a rated backdated log that still has no
+  // conditions, reconstruct them from history (same as a new backdated log).
+  const edited = all[idx];
+  if (edited && edited.myScore != null && !edited.conditions && dateStr !== localDateStr()) {
+    const bd = BREAKS.find(x => x.name === brk);
+    if (bd) {
+      const hm = (startTime || '').match(/^(\d{1,2}):/);
+      const hr = hm ? Math.max(0, Math.min(23, parseInt(hm[1], 10))) : 8;
+      _reconstructAndPatch(edited.id, bd, dateStr, hr);
+    }
+  }
+}
+
+// Backfill historical conditions for ALL of your own rated, backdated logs that
+// never captured a snapshot — one at a time so the server isn't hammered.
+async function backfillConditions() {
+  const mine = getSessions().filter(s => _isMine(s) && s.myScore != null && !s.conditions && s.ts);
+  if (!mine.length) { _toast('No past logs need conditions'); return; }
+  _toast(`⏳ Fetching conditions for ${mine.length} past log${mine.length > 1 ? 's' : ''}…`, 60000);
+  let done = 0, failed = 0;
+  for (const s of mine) {
+    const b = BREAKS.find(x => x.name === s.break);
+    if (!b) { failed++; continue; }
+    const d = new Date(s.ts);
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const hr = d.getHours();
+    let cond = null;
+    try { cond = await reconstructConditions(b, dateStr, hr); } catch { cond = null; }
+    if (!cond) { failed++; continue; }
+    const all = getAllSessionsRaw();
+    const rec = all.find(x => x.id === s.id);
+    if (!rec || rec.deleted) { failed++; continue; }
+    rec.conditions = cond;
+    rec.algoScore = scoreFromConditions(b, cond, false);
+    rec.updatedAt = Date.now();
+    saveSessionsRaw(all);
+    pushSessions([rec]);
+    done++;
+  }
+  recomputeCalibration();
+  syncCalibrationToServer();
+  renderSessionLog();
+  if (cachedData) setBreak(currentBreak);
+  _toast(`✓ Added conditions to ${done} log${done === 1 ? '' : 's'}` + (failed ? ` · ${failed} unavailable` : ''));
 }
 
 // Markup for a card in inline-edit mode
@@ -6399,7 +6926,7 @@ function inlineEditCardHTML(s) {
     `<button class="log-wave-btn${v === _ieSize ? ' active' : ''}" id="ieSize${id}_${i}" onclick="ieSelectSize(${id},${i})">${v}</button>`
   ).join('');
   const condBtns = COND_OPTS.map((o, i) =>
-    `<button class="log-wave-btn${o.v === _ieCond ? ' active' : ''}" id="ieCond${id}_${i}" onclick="ieSelectCond(${id},${i})">${o.label}</button>`
+    `<button class="log-wave-btn log-cond-btn${o.v === _ieCond ? ' active' : ''}" id="ieCond${id}_${i}" onclick="ieSelectCond(${id},${i})">${o.label}</button>`
   ).join('');
   const field = "width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;";
   const didSurf = s.surfed !== false;
@@ -6450,22 +6977,25 @@ function deleteSession(id) {
   if (cachedData) setBreak(currentBreak);
 }
 
-// Cleanliness of a logged session/check, read from its frozen conditions snapshot:
-// 'clean' (glassy, or light wind that isn't onshore), 'choppy' (onshore, or strong/
-// gusty wind) or 'fair' in between. Mirrors the app's offshore (ideal/acceptable
-// wind dirs) + light-wind conventions. Returns null when the snapshot has no usable
-// wind info (older/backdated logs store conditions:null).
+// Cleanliness of a logged session/check, read from its frozen conditions snapshot,
+// onto the 4-way surface scale glassy > clean > bumpy > messy: glassy (mirror-calm),
+// clean (light wind, not onshore), bumpy (moderate cross/offshore chop or light
+// onshore) and messy (strong or blown-out onshore). Mirrors the app's offshore
+// (ideal/acceptable wind dirs) + light-wind conventions. Returns null when the
+// snapshot has no usable wind info (older/backdated logs store conditions:null).
 function sessionCleanliness(s) {
-  // Three divergent surface calls. glassy = best (mirror-smooth), clean = middle,
-  // messy = worst (onshore/choppy). Same three drive both the manual pick and the
-  // auto guess, so the vocabulary on the card is consistent.
+  // Four divergent surface calls (best→worst): glassy = mirror-smooth, clean =
+  // light/tidy, bumpy = textured but surfable, messy = onshore/blown-out. The same
+  // four drive both the manual pick and the auto guess, so the vocabulary on the
+  // card is consistent.
   const META = {
     glassy: { level: 'glassy', label: 'glassy', icon: '🪞', color: 'var(--high)' },
     clean:  { level: 'clean',  label: 'clean',  icon: '✨', color: 'var(--accent)' },
+    bumpy:  { level: 'bumpy',  label: 'bumpy',  icon: '〰️', color: 'rgba(245,158,66,0.95)' },
     messy:  { level: 'messy',  label: 'messy',  icon: '💨', color: 'rgba(255,110,110,0.95)' },
   };
-  // Manual surface call (Messy / Clean / Glassy) wins over the wind guess.
-  if (s && (s.cond === 'glassy' || s.cond === 'clean' || s.cond === 'messy')) {
+  // Manual surface call (Messy / Bumpy / Clean / Glassy) wins over the wind guess.
+  if (s && (s.cond === 'glassy' || s.cond === 'clean' || s.cond === 'bumpy' || s.cond === 'messy')) {
     return { ...META[s.cond], manual: true };
   }
   // Legacy boolean "clean?" flag on older records: true→clean, false→messy.
@@ -6487,15 +7017,15 @@ function sessionCleanliness(s) {
   const b = BREAKS.find(br => br.name === s.break);
   const onshore  = !!(b && dir && b.avoid?.windDirs?.includes(dir));
   const offshore = !!(b && dir && (b.ideal?.windDirs?.includes(dir) || b.acceptable?.windDirs?.includes(dir)));
+  // Classify straight onto the shared 4-way scale (glassy > clean > bumpy > messy).
   let level;
-  if (eff != null && eff <= 8)      level = 'clean';                              // glassy, any direction
-  else if (onshore)                 level = (eff != null && eff >= 18) ? 'choppy' : 'fair';
-  else if (eff == null)             level = offshore ? 'clean' : 'fair';          // dir known, speed unknown
-  else if (eff <= 15)               level = 'clean';                              // light & not onshore
-  else if (eff >= 25)               level = 'choppy';                             // strong
-  else                              level = 'fair';
-  // Translate the internal clean/fair/choppy bands onto the shared 3-way scale.
-  return META[{ clean: 'glassy', fair: 'clean', choppy: 'messy' }[level]];
+  if (eff != null && eff <= 8)      level = 'glassy';                             // mirror-smooth, any direction
+  else if (onshore)                 level = (eff != null && eff >= 18) ? 'messy' : 'bumpy'; // onshore: blown out or just lumpy
+  else if (eff == null)             level = offshore ? 'clean' : 'bumpy';         // dir known, speed unknown
+  else if (eff <= 14)               level = 'clean';                              // light & not onshore
+  else if (eff >= 25)               level = 'messy';                             // strong
+  else                              level = 'bumpy';                              // 15–24 km/h cross/offshore chop
+  return META[level];
 }
 
 // Build a clean, labelled "forecast at the session's time" block from the
@@ -6530,8 +7060,32 @@ function logConditionsHTML(s) {
     ].filter(Boolean).join(' ');
   }
 
+  const fmt12 = (hhmm) => { if (!hhmm) return ''; const [h, m] = String(hhmm).split(':').map(Number); const ampm = h < 12 ? 'am' : 'pm'; return `${(h % 12) || 12}:${String(m).padStart(2, '0')}${ampm}`; };
+
+  // Nearest tide turn (high/low) to the session — whichever of the surrounding
+  // tide events is closer to the start time — with its clock time, so you can see
+  // the stage of tide by time of day. prev/next come from the stored snapshot
+  // (captureConditions tideSnap, or the enriched _tideForDateHour for reconstructed
+  // logs); older snapshots without event times just omit it.
+  let nearTide = '';
+  if (c.tide && (c.tide.prevTime || c.tide.nextTime)) {
+    const toMin = (hhmm) => { if (!hhmm) return null; const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); };
+    const sMin = toMin(s.startTime);
+    const cands = [
+      c.tide.prevTime ? { type: c.tide.prev, time: c.tide.prevTime, min: toMin(c.tide.prevTime) } : null,
+      c.tide.nextTime ? { type: c.tide.next, time: c.tide.nextTime, min: toMin(c.tide.nextTime) } : null,
+    ].filter(x => x && x.min != null);
+    if (cands.length) {
+      const pick = sMin == null
+        ? cands[cands.length - 1] // no session time → the upcoming turn
+        : cands.reduce((a, b) => Math.abs(b.min - sMin) < Math.abs(a.min - sMin) ? b : a);
+      const ty = /high/i.test(pick.type || '') ? 'High' : (/low/i.test(pick.type || '') ? 'Low' : 'turn');
+      nearTide = `${ty} @ ${fmt12(pick.time)}`;
+    }
+  }
+
   const tideStr = c.tide
-    ? `${c.tide.rising ? '↑ rising' : '↓ falling'}${c.tide.current != null ? ' ' + c.tide.current + 'm' : ''}`
+    ? `${c.tide.rising ? '↑ rising' : '↓ falling'}${c.tide.current != null ? ' ' + c.tide.current + 'm' : ''}${nearTide ? ' · nearest ' + nearTide : ''}`
     : '';
 
   const parts = [
@@ -6545,7 +7099,6 @@ function logConditionsHTML(s) {
   if (!parts.length) return '';
 
   // Label with the session's start time so it reads as "the forecast at that time".
-  const fmt12 = (hhmm) => { if (!hhmm) return ''; const [h, m] = hhmm.split(':').map(Number); const ampm = h < 12 ? 'am' : 'pm'; return `${(h % 12) || 12}:${String(m).padStart(2, '0')}${ampm}`; };
   const when = s.startTime ? fmt12(s.startTime) : '';
   const label = `FORECAST${when ? ' @ ' + when.toUpperCase() : ' AT SESSION TIME'}`;
 
@@ -6596,7 +7149,14 @@ function renderSessionLog() {
     return;
   }
 
-  logEl.innerHTML = sessions.map((s, i) => {
+  // Offer to backfill any of your own rated logs that never captured conditions
+  // (backdated before v19.7, or logged while offline) from Open-Meteo history.
+  const _bfN = getSessions().filter(s => _isMine(s) && s.myScore != null && !s.conditions && s.ts).length;
+  const _bfBanner = _bfN ? `<div style="margin:0 0 10px;padding:9px 12px;border:1px solid var(--accent);border-radius:9px;background:rgba(14,165,233,0.06);font-family:'DM Mono',monospace;font-size:10px;line-height:1.5;color:var(--text);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span style="flex:1;min-width:150px;">📓 ${_bfN} past log${_bfN > 1 ? 's' : ''} ${_bfN > 1 ? 'have' : 'has'} no conditions — fetch them from history so they feed your insights &amp; calibration.</span>
+      <button onclick="backfillConditions()" style="flex-shrink:0;background:var(--accent);color:var(--on-accent);border:none;border-radius:7px;padding:6px 12px;font-family:'DM Mono',monospace;font-size:10px;font-weight:600;cursor:pointer;">Fetch conditions</button>
+    </div>` : '';
+  logEl.innerHTML = _bfBanner + sessions.map((s, i) => {
     if (s.id === _inlineEditId) return inlineEditCardHTML(s);
     const d        = new Date(s.ts);
     const didSurf  = s.surfed !== false; // legacy records (no flag) were all surfed
@@ -7058,7 +7618,8 @@ function _factorBlock(title, icon, rows, opts = {}) {
     const w   = Math.max(5, Math.round(r.avg / 10 * 100));
     const col = r.avg >= 7 ? 'var(--high)' : r.avg >= 5 ? 'var(--accent)' : 'var(--muted)';
     const star = best && r.key === best.key ? ' <span style="color:var(--high);">★</span>' : '';
-    return `<div class="ins-bar-row">
+    const faint = r.n < minN ? 'opacity:0.45;' : ''; // too few sessions — show but de-emphasise
+    return `<div class="ins-bar-row" style="${faint}">
       <div class="ins-bar-key">${r.key}${star}</div>
       <div class="ins-bar-track"><div class="ins-bar-fill" style="width:${w}%;background:${col};"></div></div>
       <div class="ins-bar-val">${r.avg.toFixed(1)}${unit}<span class="ins-bar-n">·${r.n}</span></div>
@@ -7104,20 +7665,15 @@ function _renderAccuracy() {
       ${sub ? `<div class="ins-stat-sub">${sub}</div>` : ''}
     </div>`;
 
-  const misses = [...s]
-    .sort((a, b) => Math.abs(b.myScore - b.algoScore) - Math.abs(a.myScore - a.algoScore))
-    .slice(0, 3)
-    .map(m => {
-      const gap  = m.myScore - m.algoScore;
-      const when = new Date(m.ts).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
-      return `<div class="ins-miss">
-        <div style="flex:1;min-width:0;">
-          <div class="ins-miss-break">${m.break}</div>
-          <div class="ins-miss-when">${when} · forecast ${m.algoScore.toFixed(1)} → you ${m.myScore}</div>
-        </div>
-        <div class="ins-miss-gap" style="color:${gap > 0 ? 'var(--high)' : 'var(--muted)'};">${gap > 0 ? '+' : ''}${gap.toFixed(1)}</div>
-      </div>`;
-    }).join('');
+  // Rating trend — your own ratings over time (all rated sessions, not just the
+  // day-of-surf ones used for accuracy), newest on the right.
+  const trend = _mySessions().slice().sort((a, b) => a.ts - b.ts).map(x => x.myScore);
+  const spark = trend.length >= 3 ? `
+    <div class="ins-sub-label" style="margin-top:2px;">YOUR RATINGS OVER TIME · last ${Math.min(trend.length, 12)}</div>
+    <div class="ins-factor" style="padding:12px 14px 10px;">
+      ${_sparklineHTML(trend.slice(-12))}
+      <div style="display:flex;justify-content:space-between;font-family:'DM Mono',monospace;font-size:8px;color:var(--muted);margin-top:4px;"><span>older</span><span>avg ${(trend.reduce((a, v) => a + v, 0) / trend.length).toFixed(1)}/10</span><span>latest</span></div>
+    </div>` : '';
 
   return `
     <div style="display:flex;gap:10px;margin-bottom:14px;">
@@ -7126,10 +7682,25 @@ function _renderAccuracy() {
       ${r != null ? stat((r >= 0 ? '+' : '') + r.toFixed(2), 'CORRELATION', Math.abs(r) > 0.6 ? 'strong' : Math.abs(r) > 0.3 ? 'some' : 'weak') : ''}
     </div>
     <div class="ins-note">${biasTxt}</div>
-    <div class="ins-sub-label">BIGGEST GAPS</div>
-    ${misses}
+    ${spark}
     <div class="ins-foot">From ${s.length} session${s.length === 1 ? '' : 's'} logged on the day surfed. Turn on Auto-calibration in the Log tab to nudge future scores toward your ratings.</div>
   `;
+}
+
+// Compact inline sparkline of ratings (1–10), newest on the right. Dot colour
+// grades each rating; the line is drawn in a fixed viewBox stretched to width.
+function _sparklineHTML(scores) {
+  if (!scores || scores.length < 2) return '';
+  const W = 280, H = 44, pad = 4, n = scores.length;
+  const x = i => pad + (n === 1 ? 0 : i * (W - 2 * pad) / (n - 1));
+  const y = v => pad + (1 - (Math.max(1, Math.min(10, v)) - 1) / 9) * (H - 2 * pad);
+  const pts = scores.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const dots = scores.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.4" fill="${v >= 7 ? 'var(--high)' : v >= 5 ? 'var(--accent)' : 'var(--muted)'}" />`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;display:block;">
+    <line x1="${pad}" y1="${y(5).toFixed(1)}" x2="${W - pad}" y2="${y(5).toFixed(1)}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3" />
+    <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity="0.85" />
+    ${dots}
+  </svg>`;
 }
 
 // Average rating ordered by a fixed label list (categorical factors you log yourself)
@@ -7177,6 +7748,57 @@ function _tallyBlock(title, icon, rows) {
   return `<div class="ins-factor"><div class="ins-factor-title">${icon} ${title}</div>${bars}${tip}</div>`;
 }
 
+// Best-rated bucket of a factor, requiring a minimum sample.
+function _bestBucket(rows, minN = 2) {
+  const e = (rows || []).filter(r => r.n >= minN);
+  return e.length ? e.reduce((a, b) => b.avg > a.avg ? b : a) : null;
+}
+
+// Wind quality for a session, judged OFFSHORE/ONSHORE against that session's OWN
+// break (its wind sectors) and split by strength — because 25km/h offshore is
+// great but 25km/h onshore is blown out, and a compass dir that's offshore at a
+// beach break is cross/onshore at a point. 'fresh+' = 15km/h or more.
+function _windQualityKey(x) {
+  const c = x && x.conditions;
+  const dir = c && c.windDir;
+  const b = BREAKS.find(br => br.name === x.break);
+  if (!b || !dir) return null;
+  const offshore = !!(b.ideal?.windDirs?.includes(dir) || b.acceptable?.windDirs?.includes(dir));
+  const onshore  = !!(b.avoid?.windDirs?.includes(dir));
+  const strTxt = c.windKmh == null ? '' : c.windKmh >= 15 ? ' · fresh+' : ' · light';
+  if (offshore) return 'Offshore' + strTxt;
+  if (onshore)  return 'Onshore' + strTxt;
+  return 'Cross-shore';
+}
+
+// Plain-English "sweet spot": the top-rated bucket of each forecast factor,
+// stitched into one readable line. Honest caveat — buckets are per-factor, not
+// necessarily the same session. Needs the day-of-surf conditions snapshots.
+function _idealSummary(s) {
+  if (s.length < 3) return '';
+  const parts = [];
+  const sdir = _bestBucket(_groupRows(s, x => x.conditions.swellDir));
+  if (sdir) parts.push(`<b>${sdir.key}</b> swell`);
+  const per = _bestBucket(_bucketRows(s, x => x.conditions.period, [
+    { key: '&lt;8s', test: v => v < 8 }, { key: '8–11s', test: v => v >= 8 && v < 11 }, { key: '11s+', test: v => v >= 11 },
+  ]));
+  if (per) parts.push(`<b>${per.key}</b> period`);
+  const sz = _bestBucket(_bucketRows(s, x => x.conditions.swellHeight, [
+    { key: '&lt;1m', test: v => v < 1 }, { key: '1–1.5m', test: v => v >= 1 && v < 1.5 }, { key: '1.5m+', test: v => v >= 1.5 },
+  ]));
+  if (sz) parts.push(`<b>${sz.key}</b>`);
+  const wq = _bestBucket(_groupRows(s, _windQualityKey));
+  if (wq) parts.push(`<b>${wq.key.replace(' · ', ', ').toLowerCase()}</b> wind`);
+  const tmv = _bestBucket(_groupRows(s, x => x.conditions.tide ? (x.conditions.tide.rising ? 'rising' : 'falling') : null));
+  if (tmv) parts.push(`<b>${tmv.key}</b> tide`);
+  if (parts.length < 2) return '';
+  return `<div class="ins-factor" style="border-color:var(--accent);background:rgba(14,165,233,0.06);">
+    <div class="ins-factor-title">🎯 YOUR SWEET SPOT</div>
+    <div style="font-family:'DM Mono',monospace;font-size:12px;line-height:1.75;color:var(--text);">Your best-rated surfs tend to have ${parts.join(' · ')}.</div>
+    <div class="ins-tip">The top-rated bucket of each factor (min 2 sessions). They may not all come from one session — read it as a checklist, not a guarantee.</div>
+  </div>`;
+}
+
 function _renderConditions() {
   const all     = _insSessions();                      // surfed (rated) sessions
   const ownPool = getSessions().filter(_isMine);       // YOUR OWN entries incl. checks — personal
@@ -7204,14 +7826,12 @@ function _renderConditions() {
         { key: 'Big 1.5m+',   test: v => v >= 1.5 },
       ]), { keepOrder: true });
     const sdir   = _factorBlock('SWELL DIRECTION', '🧭', _groupRows(s, x => x.conditions.swellDir));
-    const wspeed = _factorBlock('WIND STRENGTH', '💨',
-      _bucketRows(s, x => x.conditions.windKmh, [
-        { key: 'Calm <8km/h',    test: v => v < 8 },
-        { key: 'Light 8–15',     test: v => v >= 8 && v < 15 },
-        { key: 'Fresh 15–25',    test: v => v >= 15 && v < 25 },
-        { key: 'Strong 25+',     test: v => v >= 25 },
-      ]), { keepOrder: true });
-    const wdir   = _factorBlock('WIND DIRECTION', '🧭', _groupRows(s, x => x.conditions.windDir));
+    // Wind strength only means something WITH direction and per break, so these
+    // are one combined factor: offshore/onshore (for each session's own break) ×
+    // strength, instead of two break-blind bars.
+    const wind   = _factorBlock('WIND · DIRECTION × STRENGTH', '💨', _groupRows(s, _windQualityKey), {
+      legend: 'Each session judged offshore or onshore for its OWN break, then split by strength (fresh+ = 15km/h+). ★ = your best-rated (min 2).',
+    });
     const tstate = _factorBlock('TIDE MOVEMENT', '🌙',
       _groupRows(s, x => x.conditions.tide ? (x.conditions.tide.rising ? 'Rising / pushing' : 'Falling / dropping') : null));
     const theight = _factorBlock('TIDE HEIGHT', '〰️',
@@ -7222,7 +7842,7 @@ function _renderConditions() {
       ]), { keepOrder: true });
     forecastBlocks =
       `<div class="ins-sub-label" style="margin-top:2px;">FROM THE FORECAST · ${s.length} day-of-surf session${s.length === 1 ? '' : 's'}</div>` +
-      [period, sheight, sdir, wspeed, wdir, tstate, theight].filter(Boolean).join('');
+      [period, sheight, sdir, wind, tstate, theight].filter(Boolean).join('');
   }
 
   // ── Your own calls: sweep + size — counted across every entry, checks too ──
@@ -7238,8 +7858,142 @@ function _renderConditions() {
     ? `<div class="ins-sub-label" style="margin-top:2px;">YOUR OWN CALLS · sweep &amp; size you logged${checksTag}</div>${sweep}${size}`
     : '';
 
-  return forecastBlocks + ownBlocks +
+  return _idealSummary(s) + forecastBlocks + ownBlocks +
     `<div class="ins-foot">Forecast bars show your average rating per bucket (★ = highest, min 2). Your sweep &amp; size bars show how often you logged each call — checks included — with your average surfed rating alongside when there is one. Small samples are noisy — treat as a hint, not gospel.</div>`;
+}
+
+// ─── UPCOMING MATCHES ───────────────────────────────────────────────────────
+// The headline job of Insights: look ahead at the forecast and surface the
+// windows whose conditions resemble sessions YOU rated well. Nearest-neighbour
+// over your own logs (same break), in (swell height, period, swell dir, wind)
+// space — same idea as the sweep predictor, predicting YOUR rating instead.
+const MATCH_MIN_TRAIN = 3;   // need at least this many rated day-of-surf logs at a break
+const MATCH_MIN_RATING = 6.5; // only surface windows that project to a good surf for you
+const MATCH_MAX_DIST = 1.1;  // AND the nearest past session must be genuinely similar
+const MATCH_MAX_DAYS = 7;    // forecast horizon
+
+// Short "DIR Xm Ys · WIND km/h" summary of a conditions object.
+function _condSummary(c) {
+  if (!c) return '';
+  return [
+    c.swellDir || null,
+    c.swellHeight != null ? c.swellHeight.toFixed(1) + 'm' : null,
+    c.period != null ? Math.round(c.period) + 's' : null,
+    c.windDir ? (c.windDir + (c.windKmh != null ? ' ' + c.windKmh + 'km/h' : '')) : null,
+  ].filter(Boolean).join(' · ');
+}
+
+// Forecast conditions at a break's best hour on a given day, in the same shape
+// as a logged `conditions` snapshot, so it can be compared to past sessions.
+function _forecastCondFor(realDayIdx, b) {
+  const sw = cachedData?.swell?.hourly, wind = _windOutlook;
+  if (!b || !sw?.time || !wind?.time) return null;
+  const hr = peakHourInWindow(realDayIdx, b);
+  if (hr == null) return null;
+  const tStr = `${getBrisbaneDateStr(realDayIdx)}T${String(hr).padStart(2, '0')}:00`;
+  const si = sw.time.indexOf(tStr), wi = wind.time.indexOf(tStr);
+  if (si < 0 && wi < 0) return null;
+  const swellHeight = si >= 0 ? (sw.wave_height?.[si] ?? null) : null;
+  const period      = si >= 0 ? (sw.wave_period?.[si] ?? null) : null;
+  const swellDir    = si >= 0 && sw.wave_direction ? degToCompass(sw.wave_direction[si]) : null;
+  const windDir     = wi >= 0 && wind.wind_direction_10m ? degToCompass(wind.wind_direction_10m[wi]) : null;
+  const windKmh     = wi >= 0 && wind.wind_speed_10m?.[wi] != null ? Math.round(wind.wind_speed_10m[wi]) : null;
+  const surfM  = swellHeight != null ? estimateSurfHeight(swellHeight, b.exposure, swellDir, b, period) : null;
+  const surfFt = surfM != null ? Math.round(surfM * 3.281 * 2) / 2 : null;
+  return { swellDir, swellHeight, period, windDir, windKmh, tide: tideAtHour(realDayIdx, hr), hr, surfFt };
+}
+
+// Distance-weighted prediction of YOUR rating for a break under some conditions,
+// learned from your rated logs there. Returns the projected rating, the count,
+// and the single closest past session (the one to cite as the match).
+function _matchRating(breakName, cond) {
+  if (!cond) return null;
+  const train = _mySessions().filter(s => s.break === breakName && s.conditions && s.conditions.swellDir != null);
+  if (train.length < MATCH_MIN_TRAIN) return null;
+  const fh = cond.swellHeight, fp = cond.period;
+  const fd = cond.swellDir != null ? _COMPASS_DEG[cond.swellDir] : null;
+  let wsum = 0, rsum = 0, best = null, bestW = -1;
+  train.forEach(s => {
+    const c = s.conditions; let d = 0, used = 0;
+    if (fh != null && c.swellHeight != null) { d += ((fh - c.swellHeight) / 0.5) ** 2; used++; }
+    if (fp != null && c.period != null) { d += ((fp - c.period) / 3) ** 2; used++; }
+    if (fd != null && c.swellDir != null && _COMPASS_DEG[c.swellDir] != null) { d += (_angDiff(fd, _COMPASS_DEG[c.swellDir]) / 45) ** 2; used++; }
+    if (cond.windKmh != null && c.windKmh != null) { d += ((cond.windKmh - c.windKmh) / 8) ** 2; used++; }
+    if (cond.windDir && c.windDir && _COMPASS_DEG[cond.windDir] != null && _COMPASS_DEG[c.windDir] != null) { d += (_angDiff(_COMPASS_DEG[cond.windDir], _COMPASS_DEG[c.windDir]) / 45) ** 2; used++; }
+    if (!used) return;
+    const dist = Math.sqrt(d / used);
+    const w = 1 / (1 + dist * dist);
+    wsum += w; rsum += w * s.myScore;
+    if (w > bestW) { bestW = w; best = { s, dist }; }
+  });
+  if (wsum === 0 || !best) return null;
+  return { rating: rsum / wsum, n: train.length, nearest: best.s, nearestDist: best.dist };
+}
+
+function _renderMatches() {
+  const mine = _mySessions().filter(s => s.conditions && s.conditions.swellDir != null);
+  if (mine.length < MATCH_MIN_TRAIN) {
+    return `<div class="ins-empty">Once you've logged a few sessions <b>on the day you surf</b> (so the forecast is captured), SurfSesh will scan the week ahead and flag breaks whose conditions match your best logged surfs.<br><br>Day-of-surf logs: ${mine.length}/${MATCH_MIN_TRAIN} so far.</div>`;
+  }
+  if (!cachedData?.swell?.hourly || !_windOutlook?.time) {
+    return `<div class="ins-empty">Forecast still loading — your upcoming matches will appear here in a moment.</div>`;
+  }
+  // Best-rated projected window per break across the horizon, then the strongest overall.
+  const cands = [];
+  BREAKS.forEach(b => {
+    let bestForBreak = null;
+    for (let d = 0; d < MATCH_MAX_DAYS; d++) {
+      const cond = _forecastCondFor(d, b);
+      if (!cond) continue;
+      const m = _matchRating(b.name, cond);
+      if (!m || m.rating < MATCH_MIN_RATING || m.nearestDist > MATCH_MAX_DIST) continue;
+      if (!bestForBreak || m.rating > bestForBreak.rating) bestForBreak = { b, d, cond, m };
+    }
+    if (bestForBreak) cands.push(bestForBreak);
+  });
+  if (!cands.length) {
+    return `<div class="ins-empty">Nothing in the next ${MATCH_MAX_DAYS} days closely matches your best logged sessions yet. As the forecast changes — or as you log more — strong matches will show up here.</div>`;
+  }
+  cands.sort((a, b) => b.m.rating - a.m.rating || a.d - b.d);
+  const wd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  const cards = cands.slice(0, 6).map(({ b, d, cond, m }) => {
+    const bd = getBrisbaneNow(d);
+    const dayLbl = (d === 0 ? 'TODAY' : d === 1 ? 'TOMORROW' : wd[bd.getUTCDay()]) + ' ' + bd.getUTCDate() + '/' + (bd.getUTCMonth() + 1);
+    const col = m.rating >= 7.5 ? 'var(--high)' : m.rating >= 6.5 ? 'var(--accent)' : 'var(--muted)';
+    const fmtHr = h => h % 12 === 0 ? '12' + (h < 12 ? 'am' : 'pm') : (h % 12) + (h < 12 ? 'am' : 'pm');
+    const ref = m.nearest;
+    const refWhen = new Date(ref.ts).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+    const closeTag = m.nearestDist <= 0.6 ? 'very close' : m.nearestDist <= 1.0 ? 'close' : 'loose';
+    return `<div class="ins-match" style="border-left-color:${col};">
+      <div class="ins-match-head">
+        <div style="min-width:0;">
+          <div class="ins-match-break">${b.name}</div>
+          <div class="ins-match-when">${dayLbl} · around ${fmtHr(cond.hr)}</div>
+        </div>
+        <div class="ins-match-score" style="color:${col};">~${m.rating.toFixed(1)}<span style="font-size:12px;color:var(--muted);">/10</span></div>
+      </div>
+      <div class="ins-match-fc">🔭 Forecast: ${cond.surfFt != null ? cond.surfFt + 'ft · ' : ''}${_condSummary(cond)}</div>
+      <div class="ins-match-ref">Matches your <b>${ref.myScore}/10</b> on ${refWhen} (${closeTag}): ${_condSummary(ref.conditions)}</div>
+    </div>`;
+  }).join('');
+  return cards +
+    `<div class="ins-foot">Projected from your own rated sessions at each break (nearest-neighbour over swell height, period, direction &amp; wind). Needs ≥${MATCH_MIN_TRAIN} day-of-surf logs per break. The forecast shifts — recheck before you commit.</div>`;
+}
+
+// Compact personal-match badge for a break/day on the MAIN forecast page. Stays
+// silent unless the forecast projects a favourable surf from your own logs here.
+function _matchBadgeHTML(realDayIdx, b) {
+  if (!b) return '';
+  let cond; try { cond = _forecastCondFor(realDayIdx, b); } catch { cond = null; }
+  if (!cond) return '';
+  const m = _matchRating(b.name, cond);
+  if (!m || m.rating < MATCH_MIN_RATING || m.nearestDist > MATCH_MAX_DIST) return '';
+  const col = m.rating >= 7.5 ? 'var(--high)' : 'var(--accent)';
+  const when = new Date(m.nearest.ts).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+  return `<div style="margin:0 12px 10px;padding:8px 11px;border:1px solid ${col};border-radius:9px;display:flex;align-items:center;gap:8px;font-family:'DM Mono',monospace;font-size:10px;line-height:1.45;color:var(--text);">
+    <span style="font-size:14px;flex-shrink:0;">🎯</span>
+    <span><b style="color:${col};">Your kind of day</b> · projects ~${m.rating.toFixed(1)}/10 from your logs here <span style="color:var(--muted);">— like your ${m.nearest.myScore}/10 on ${when}</span></span>
+  </div>`;
 }
 
 // Personal board insight — which of YOUR OWN boards goes best, overall and by
@@ -7282,10 +8036,154 @@ function _renderBoards() {
   return overall + bySize;
 }
 
+// Human duration: minutes → "2h 15m" / "45m" / "3h".
+function _fmtDur(mins) {
+  if (mins == null || mins <= 0) return '0m';
+  const h = Math.floor(mins / 60), m = Math.round(mins % 60);
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+}
+
+// TIME ON THE WATER — insights about how much you surf, from your own surfed
+// sessions (checks excluded). Grouped into: TOTALS + AVG (time, needs a start &
+// end time), CONSISTENCY (surf days + streaks, from the session date), BIGGEST
+// DAYS (most water-time in one calendar day), BY MONTH (surf days per month), and
+// BY BREAK / BY BOARD (time split). Day/streak/month groups count any dated
+// surfed session; time groups need both a start and end time.
+const _WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const _MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const _esc = (x) => String(x).replace(/</g, '&lt;');
+// Brisbane calendar date 'YYYY-MM-DD' for a session (ts is UTC; QLD is UTC+10).
+function _sessionDate(s) {
+  if (!s || !s.ts) return null;
+  const t = Date.parse(s.ts);
+  if (isNaN(t)) return null;
+  const b = new Date(t + 36000000);
+  return `${b.getUTCFullYear()}-${String(b.getUTCMonth() + 1).padStart(2, '0')}-${String(b.getUTCDate()).padStart(2, '0')}`;
+}
+function _dayNum(ymd) { const [y, m, d] = ymd.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000); }
+function _fmtDayLabel(ymd) { const [y, m, d] = ymd.split('-').map(Number); const wd = _WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; return `${wd} ${d} ${_MO[m - 1]}`; }
+function _fmtMonthLabel(ym) { const [y, m] = ym.split('-').map(Number); return `${_MO[m - 1]} ${y}`; }
+// Longest run of consecutive calendar days, and the current streak if it reaches
+// today or yesterday (Brisbane). dayNums: unique day numbers, any order.
+function _streaks(dayNums) {
+  if (!dayNums.length) return { longest: 0, current: 0 };
+  const ns = dayNums.slice().sort((a, b) => a - b);
+  let longest = 1, run = 1;
+  for (let i = 1; i < ns.length; i++) { run = ns[i] === ns[i - 1] + 1 ? run + 1 : 1; if (run > longest) longest = run; }
+  const todayNum = Math.floor((Date.now() + 36000000) / 86400000);
+  let current = 0;
+  const last = ns[ns.length - 1];
+  if (last === todayNum || last === todayNum - 1) {
+    current = 1;
+    for (let i = ns.length - 2; i >= 0; i--) { if (ns[i] === ns[i + 1] - 1) current++; else break; }
+  }
+  return { longest, current };
+}
+
+function _renderSurfTime() {
+  const toMin = (hhmm) => { if (!hhmm) return null; const [h, m] = String(hhmm).split(':').map(Number); return isNaN(h) ? null : h * 60 + (m || 0); };
+  const dur = (s) => { const a = toMin(s.startTime), b = toMin(s.endTime); return (a != null && b != null && b > a) ? b - a : null; };
+  const mine      = getSessions().filter(s => _isMine(s) && s.surfed !== false);
+  const datedMine = mine.filter(s => _sessionDate(s));
+  if (!datedMine.length) {
+    return `<div class="ins-empty">Log your surfed sessions and SurfSesh will show how much you surf — total time in the water, surf days, streaks, biggest days and a month-by-month breakdown. Nothing logged yet.</div>`;
+  }
+
+  // ── Per-day aggregation (all dated surfed sessions) ────────────────────────
+  const dayMap = {};   // 'YYYY-MM-DD' -> { n, mins }
+  const monthMap = {}; // 'YYYY-MM'    -> { days:Set, n, mins }
+  datedMine.forEach(s => {
+    const d = _sessionDate(s), mk = d.slice(0, 7), dd = dur(s);
+    (dayMap[d]   = dayMap[d]   || { n: 0, mins: 0 });
+    (monthMap[mk] = monthMap[mk] || { days: new Set(), n: 0, mins: 0 });
+    dayMap[d].n++; if (dd != null) dayMap[d].mins += dd;
+    monthMap[mk].days.add(d); monthMap[mk].n++; if (dd != null) monthMap[mk].mins += dd;
+  });
+  const dayKeys  = Object.keys(dayMap);
+  const surfDays = dayKeys.length;
+  const { longest: longStreak, current: curStreak } = _streaks(dayKeys.map(_dayNum));
+
+  // ── Time aggregation (sessions with both a start and end time) ─────────────
+  const timed    = datedMine.map(s => ({ s, d: dur(s) })).filter(x => x.d != null);
+  const total    = timed.reduce((a, x) => a + x.d, 0);
+  const sessions = timed.length;
+  const avg      = sessions ? Math.round(total / sessions) : 0;
+
+  // ── Shared bar renderer ────────────────────────────────────────────────────
+  const bar = (key, fillPct, valStr, nStr, color) => `<div class="ins-bar-row">
+    <div class="ins-bar-key">${_esc(key)}</div>
+    <div class="ins-bar-track"><div class="ins-bar-fill" style="width:${Math.max(3, Math.round(fillPct))}%;background:${color};"></div></div>
+    <div class="ins-bar-val">${valStr}<span class="ins-bar-n">${nStr}</span></div>
+  </div>`;
+
+  let html = '';
+
+  // GROUP 1 — TOTALS (time)
+  if (sessions) {
+    html += `<div style="display:flex;gap:8px;margin-bottom:10px;">
+      <div class="ins-stat"><div class="ins-stat-num">${_fmtDur(total)}</div><div class="ins-stat-label">TOTAL TIME</div></div>
+      <div class="ins-stat"><div class="ins-stat-num">${sessions}</div><div class="ins-stat-label">TIMED SESSIONS</div></div>
+      <div class="ins-stat"><div class="ins-stat-num">${_fmtDur(avg)}</div><div class="ins-stat-label">AVG EACH</div></div>
+    </div>`;
+  }
+
+  // GROUP 2 — CONSISTENCY (days + streaks)
+  html += `<div style="display:flex;gap:8px;margin-bottom:12px;">
+    <div class="ins-stat"><div class="ins-stat-num">${surfDays}</div><div class="ins-stat-label">SURF DAYS</div></div>
+    <div class="ins-stat"><div class="ins-stat-num">${longStreak}</div><div class="ins-stat-label">LONGEST STREAK</div><div class="ins-stat-sub">days in a row</div></div>
+    <div class="ins-stat"><div class="ins-stat-num">${curStreak}</div><div class="ins-stat-label">CURRENT STREAK</div><div class="ins-stat-sub">${curStreak ? 'days running' : 'not today/yesterday'}</div></div>
+  </div>`;
+
+  // GROUP 3 — BIGGEST DAYS (most water-time in one day)
+  const bigDays = Object.entries(dayMap).filter(([, v]) => v.mins > 0).sort((a, b) => b[1].mins - a[1].mins).slice(0, 6);
+  if (bigDays.length) {
+    const max = bigDays[0][1].mins;
+    html += `<div class="ins-factor"><div class="ins-factor-title">🔥 BIGGEST DAYS</div>
+      <div class="ins-legend">Most time in the water in a single day — all that day's sessions combined.</div>
+      ${bigDays.map(([k, v]) => bar(_fmtDayLabel(k), v.mins / max * 100, _fmtDur(v.mins), v.n > 1 ? `·${v.n}` : '', 'var(--high)')).join('')}</div>`;
+  }
+
+  // GROUP 4 — BY MONTH (surf days per month)
+  const months = Object.entries(monthMap).sort((a, b) => a[0] < b[0] ? 1 : -1); // recent first
+  const maxDays = Math.max(...months.map(([, v]) => v.days.size));
+  html += `<div class="ins-factor"><div class="ins-factor-title">📅 BY MONTH</div>
+    <div class="ins-legend">Surf days each month · sessions after the dot.</div>
+    ${months.map(([k, v]) => bar(_fmtMonthLabel(k), v.days.size / maxDays * 100, `${v.days.size}d`, v.n > v.days.size ? `·${v.n}` : '', 'var(--accent2)')).join('')}</div>`;
+
+  // GROUP 5 & 6 — BY BREAK / BY BOARD (time split)
+  if (sessions) {
+    const group = (keyFn) => {
+      const g = {};
+      timed.forEach(x => { const k = keyFn(x.s); if (!k) return; (g[k] = g[k] || { mins: 0, n: 0 }); g[k].mins += x.d; g[k].n++; });
+      return Object.entries(g).sort((a, b) => b[1].mins - a[1].mins);
+    };
+    const barRows = (rows, color) => {
+      const max = rows.length ? rows[0][1].mins : 1;
+      return rows.map(([k, v]) => bar(k, v.mins / max * 100, _fmtDur(v.mins), `·${v.n}`, color)).join('');
+    };
+    const byBreak = group(s => s.break);
+    const byBoard = group(s => (s.board && String(s.board).trim()) ? s.board : null);
+    html += `<div class="ins-factor"><div class="ins-factor-title">🏖 BY BREAK</div><div class="ins-legend">Total time in the water per break · sessions after the dot.</div>${barRows(byBreak, 'var(--accent)')}</div>`;
+    if (byBoard.length) html += `<div class="ins-factor"><div class="ins-factor-title">🏄 BY BOARD</div><div class="ins-legend">Total time per board · sessions after the dot.</div>${barRows(byBoard, 'var(--accent2)')}</div>`;
+
+    const longest = timed.reduce((a, x) => x.d > a.d ? x : a);
+    const untimed = datedMine.length - sessions;
+    html += `<div class="ins-tip">Time totals come from surfed sessions that logged both a start and end time. Longest single: <b>${_fmtDur(longest.d)}</b> at ${_esc(longest.s.break)}.${untimed > 0 ? ` ${untimed} surfed session${untimed > 1 ? 's' : ''} without an end time ${untimed > 1 ? 'are' : 'is'} left out of the time totals (still counted in surf days).` : ''}</div>`;
+  } else {
+    html += `<div class="ins-tip">Add a <b>start and end time</b> when you log a session to also see total time in the water, biggest days and the break/board split.</div>`;
+  }
+
+  return html;
+}
+
 function renderInsights() {
+  const mE = document.getElementById('insightsMatches');
+  const tE = document.getElementById('insightsTime');
   const a  = document.getElementById('insightsAccuracy');
   const cE = document.getElementById('insightsConditions');
   const bE = document.getElementById('insightsBoards');
+  if (mE) { try { mE.innerHTML = _renderMatches(); } catch (e) { mE.innerHTML = ''; } }
+  if (tE) { try { tE.innerHTML = _renderSurfTime(); } catch (e) { tE.innerHTML = ''; } }
   if (a)  a.innerHTML  = _renderAccuracy();
   if (bE) bE.innerHTML = _renderBoards();
   if (cE) cE.innerHTML = _renderConditions();
@@ -7363,6 +8261,181 @@ function _sweepOutlookHTML(breakName, cond, when) {
   </div>`;
 }
 
+// ─── PER-DAY PERSONAL READ ─────────────────────────────────────────────────
+// Beyond the single 🎯 match number and the 🌀 sweep line, this gives a plain
+// read on the day FROM YOUR OWN LOGS at this break — and it deliberately leans
+// to the downside: an onshore/blown wind, a low projected rating, a tide/size
+// you've scored worse on, or a break that simply rarely fires for you all get
+// called out, not just the good signs. Reads are RELATIVE to your own average
+// at the break, so a break that's uniformly mediocre for you still says so
+// (instead of going silent because nothing cleared an absolute "good" bar).
+const READ_MIN_LOGS = 4;     // rated day-of-surf logs at this break before we read it
+const READ_UP = 0.9;         // a bucket this far ABOVE your break average reads as a plus
+const READ_DOWN = 0.6;       // and this far BELOW reads as a minus (lower bar → leans negative)
+const _TIDE_BANDS = [
+  { key: 'low',  test: v => v < 0.6 },
+  { key: 'mid',  test: v => v >= 0.6 && v < 1.2 },
+  { key: 'high', test: v => v >= 1.2 },
+];
+function _tideBand(h) { const b = _TIDE_BANDS.find(x => x.test(h)); return b ? b.key : null; }
+function _offshoreDirs(b) { return (b.ideal?.windDirs || []).concat(b.acceptable?.windDirs || []); }
+
+// Compare the bucket the FORECAST falls into to your average at the break.
+// Praises only a clearly-better bucket, warns on a worse one (lower bar).
+function _readFactorFit(rows, mean, fcKey, label, fcDesc) {
+  const row = rows.find(r => r.key === fcKey);
+  if (!row || row.n < 2) return '';
+  const d = row.avg - mean;
+  if (d >= READ_UP)   return `<span style="color:var(--high);">✓</span> <b>${label}</b> ${fcDesc} — you score better here (${row.avg.toFixed(1)} vs ${mean.toFixed(1)} avg · ${row.n})`;
+  if (d <= -READ_DOWN) return `<span style="color:var(--muted);">✗</span> <b>${label}</b> ${fcDesc} — you score worse here (${row.avg.toFixed(1)} vs ${mean.toFixed(1)} avg · ${row.n})`;
+  return '';
+}
+
+// Wind — objective break geometry (offshore/onshore sectors) first, backed by
+// your own average in onshore winds here when there's enough. Leans negative:
+// onshore or blown-out is always called, clean offshore is a quieter plus.
+function _readWind(train, b, cond) {
+  const d = cond.windDir, k = cond.windKmh;
+  if (!d) return '';
+  const onshore  = (b.avoid?.windDirs || []).includes(d);
+  const offshore = _offshoreDirs(b).includes(d);
+  const strong = k != null && k >= 15, light = k != null && k <= 10;
+  const spd = k != null ? ' ' + k + 'km/h' : '';
+  if (onshore) {
+    const on = train.filter(s => s.conditions.windDir && (b.avoid?.windDirs || []).includes(s.conditions.windDir));
+    const pa = on.length >= 3 ? on.reduce((a, s) => a + s.myScore, 0) / on.length : null;
+    const tail = pa != null ? `you average ${pa.toFixed(1)}/10 onshore here` : `onshore blows this break out`;
+    return `<span style="color:var(--warn);">✗</span> <b>Wind</b> ${d}${spd}${strong ? ' (fresh)' : ''} onshore — ${tail}`;
+  }
+  if (offshore && strong) return `<span style="color:var(--muted);">≈</span> <b>Wind</b> ${d}${spd} offshore but fresh — likely bumpy`;
+  if (offshore && light)  return `<span style="color:var(--high);">✓</span> <b>Wind</b> ${d}${spd} offshore &amp; light — clean for this break`;
+  if (offshore)           return `<span style="color:var(--accent);">✓</span> <b>Wind</b> ${d}${spd} offshore here`;
+  return '';   // cross-shore: no strong signal either way
+}
+
+// Outlook — the NEGATIVE mirror of the 🎯 match badge. When the forecast
+// closely resembles sessions you rated POORLY here, say so (the badge already
+// covers the favourable case, so this only speaks on a low projection).
+function _readOutlook(train, breakName, cond) {
+  const m = _matchRating(breakName, cond);
+  if (!m || m.nearestDist > MATCH_MAX_DIST || m.rating > 4.8) return '';
+  const when = m.nearest && m.nearest.ts ? new Date(m.nearest.ts).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : null;
+  const ref = when ? ` — like your ${m.nearest.myScore}/10 on ${when}` : '';
+  return `<span style="color:var(--warn);">✗</span> <b>Outlook</b> projects only ~${m.rating.toFixed(1)}/10 from your logs here${ref}`;
+}
+
+// Rare window — a POSITIVE meta-flag: a genuinely good projected day at a break
+// where strong days are the exception, with when the last one was.
+function _readRare(train, breakName, cond) {
+  const m = _matchRating(breakName, cond);
+  if (!m || m.rating < MATCH_MIN_RATING || m.nearestDist > MATCH_MAX_DIST) return '';
+  const good = train.filter(s => s.myScore >= 7);
+  if (!good.length || good.length / train.length >= 0.45) return '';
+  const last = good.slice().sort((a, b) => b.ts - a.ts)[0];
+  const days = last && last.ts ? Math.round((Date.now() - last.ts) / 86400000) : null;
+  const ago = days == null ? 'a while back' : days <= 1 ? 'yesterday'
+            : days < 10 ? `${days}d ago` : days < 70 ? `${Math.round(days / 7)}wk ago` : `${Math.round(days / 30)}mo ago`;
+  return `<span style="color:var(--warn);">★</span> <b>Rare window</b> — strong days are uncommon here (${good.length}/${train.length} logged); your last was ${ago}`;
+}
+
+// Board — which of YOUR boards has gone best in surf this size (relative to the
+// break average, so it still picks on a break you rate low overall).
+function _readBoard(train, mean, cond) {
+  if (cond.swellHeight == null) return '';
+  const near = train.filter(s => s.board && s.conditions.swellHeight != null
+                 && Math.abs(s.conditions.swellHeight - cond.swellHeight) <= 0.5);
+  if (near.length < 3) return '';
+  const best = _bestBucket(_groupRows(near, s => s.board));
+  if (!best || best.avg < mean + 0.5) return '';
+  return `<span style="color:var(--accent);">🏄</span> <b>Board</b> — your <b>${best.key}</b> has gone best in surf this size (${best.avg.toFixed(1)}/10 · ${best.n})`;
+}
+
+// Baseline — the honest fallback: when a break just doesn't deliver for you,
+// say it plainly. Only fires on a genuinely weak break, and only when nothing
+// more specific did, so a strong break never gets this.
+function _readBaseline(train, b, mean) {
+  if (mean > 4.5) return '';
+  return `<span style="color:var(--warn);">⚠</span> <b>${b.name}</b> rarely fires for you — ${mean.toFixed(1)}/10 across ${train.length} logs`;
+}
+
+// The grouped "YOUR READ" block for one forecast day on the main tab. Today
+// reads live/current conditions; other days read their peak-hour forecast —
+// same source the sweep line uses. Warnings lead; caps at 3 lines.
+function _forecastReadHTML(realDayIdx, b) {
+  if (!b || !cachedData) return '';
+  let cond; try { cond = realDayIdx === 0 ? captureConditions(b) : _forecastCondFor(realDayIdx, b); } catch { cond = null; }
+  if (!cond) return '';
+  const train = _mySessions().filter(s => s.break === b.name && s.conditions);
+  // Too few logs for a personal read. Still surface the objective wind geometry
+  // (always valid), and ALWAYS show how many more rated logs unlock the full
+  // read, so the empty state is explained on screen rather than just blank.
+  if (train.length < READ_MIN_LOGS) {
+    const w = _readWind(train, b, cond);
+    const need = READ_MIN_LOGS - train.length;
+    // The read is built from the conditions snapshot, which is only captured for
+    // sessions logged ON the day you surf — so backdated/unrated logs here don't
+    // count. Say that on screen, and how many, so the counter isn't a mystery.
+    const mineHere = getSessions().filter(s => _isMine(s) && s.break === b.name).length;
+    const uncounted = mineHere - train.length;
+    const caveat = uncounted > 0
+      ? `<div style="padding:2px 0;color:var(--muted);opacity:0.7;font-size:9px;">${uncounted} backdated/unrated log${uncounted > 1 ? 's' : ''} here don't count — no conditions were captured</div>`
+      : '';
+    const note = `<div style="padding:2px 0;color:var(--muted);opacity:0.85;">📓 ${train.length}/${READ_MIN_LOGS} day-of-surf logs — log ${need} more (rated, on the day you surf) to unlock your personal read</div>${caveat}`;
+    return `<div style="margin:0 12px 10px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-family:'DM Mono',monospace;font-size:10px;line-height:1.55;color:var(--text);">
+      <div style="font-size:9px;letter-spacing:0.08em;color:var(--muted);margin-bottom:4px;">YOUR READ</div>
+      ${w ? `<div style="padding:2px 0;">${w}</div>` : ''}
+      ${note}
+    </div>`;
+  }
+  const mean = train.reduce((a, s) => a + s.myScore, 0) / train.length;
+
+  // Tide fit: pick whichever axis (movement vs height band) reads more strongly.
+  let tideLine = '';
+  if (cond.tide) {
+    const withTide = train.filter(s => s.conditions.tide);
+    if (withTide.length >= 4) {
+      const mvRows = _groupRows(withTide, x => x.conditions.tide.rising ? 'rising' : 'falling');
+      const htRows = _bucketRows(withTide, x => x.conditions.tide.current, _TIDE_BANDS);
+      const fcMv = cond.tide.rising ? 'rising' : 'falling';
+      const fcHt = _tideBand(cond.tide.current);
+      const a = _readFactorFit(mvRows, mean, fcMv, 'Tide', `${fcMv}`);
+      const c = _readFactorFit(htRows, mean, fcHt, 'Tide', `${fcHt} tide`);
+      tideLine = (a && c) ? (a.includes('✗') ? a : c) : (a || c);  // prefer the warning if they disagree
+    }
+  }
+  // Size fit, relative to your average here.
+  let sizeLine = '';
+  if (cond.swellHeight != null) {
+    const szRows = _bucketRows(train, x => x.conditions.swellHeight, [
+      { key: '<1m', test: v => v < 1 }, { key: '1–1.5m', test: v => v >= 1 && v < 1.5 }, { key: '1.5m+', test: v => v >= 1.5 },
+    ]);
+    const fcBand = cond.swellHeight < 1 ? '<1m' : cond.swellHeight < 1.5 ? '1–1.5m' : '1.5m+';
+    sizeLine = _readFactorFit(szRows, mean, fcBand, 'Size', `${cond.swellHeight.toFixed(1)}m`);
+  }
+
+  // Warnings lead, then specific fits, then positives.
+  let lines = [
+    _readWind(train, b, cond),
+    _readOutlook(train, b.name, cond),
+    tideLine,
+    sizeLine,
+    _readRare(train, b.name, cond),
+    _readBoard(train, mean, cond),
+  ].filter(Boolean);
+  // Honest fallback so a weak break is never silent.
+  if (lines.length < 3) {
+    const base = _readBaseline(train, b, mean);
+    if (base) lines.push(base);
+  }
+  lines = lines.slice(0, 3);
+  if (!lines.length) return '';
+  const rows = lines.map(l => `<div style="padding:2px 0;">${l}</div>`).join('');
+  return `<div style="margin:0 12px 10px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-family:'DM Mono',monospace;font-size:10px;line-height:1.55;color:var(--text);">
+    <div style="font-size:9px;letter-spacing:0.08em;color:var(--muted);margin-bottom:4px;">YOUR READ · ${train.length} logs here</div>
+    ${rows}
+  </div>`;
+}
+
 // Conditions page: uses the break's live (today) forecast conditions.
 function sweepOutlookHTML(b) {
   if (!cachedData) return '';
@@ -7409,8 +8482,21 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 
 ///////////////////////////////////////////////////
-// Live cam — links to Swellnet free cam pages (stream can't be proxied due to IP restrictions)
-// Live cam links keyed by break NAME — safe if BREAKS order changes from worker
+// Live cam. Free-view Swellnet streams play INLINE via the worker HLS proxy
+// (/cam/<slug>/ — injects the gate headers server-side; works anywhere over
+// HTTPS). Breaks without a free stream keep the external page links below.
+// All keyed by break NAME — safe if BREAKS order changes from the worker.
+// Public HTTPS base for the home nginx cam proxy (serves /surfcam/<slug>/…).
+// The Swellnet stream must be fetched from the home (AU) connection — the origin
+// blocks the Cloudflare Worker runtime — so this points at the NAS proxy exposed
+// over public HTTPS (e.g. a Tailscale Funnel / Cloudflare Tunnel hostname).
+// Empty = inline cams disabled; breaks fall back to the external page links.
+const CAM_PROXY_BASE = 'https://nas.tail147fa0.ts.net:8443'; // NAS nginx cam proxy via Tailscale Funnel (public HTTPS)
+const BREAK_CAM_STREAMS = {
+  'The Groyne':  'noosa-heads', // Swellnet Noosa Heads cam (looks over Main Beach / the groyne)
+  'First Point': 'first-point',
+  'Nationals':   'nationals',
+};
 const LIVE_CAM_LINKS = {
   'The Groyne':     [{ label: 'Surfline', url: 'https://www.surfline.com/surf-report/main-beach/621941d050f0353bb2afa908' }],
   'First Point':    [
@@ -7428,23 +8514,112 @@ function showLiveCamButton(breakIndex) {
   const btn = document.getElementById('liveCamBtn');
   if (!btn) return;
   const breakName = BREAKS[breakIndex]?.name;
-  const cams = LIVE_CAM_LINKS[breakName];
-  if (!cams) { btn.style.display = 'none'; return; }
+  const slug  = CAM_PROXY_BASE ? BREAK_CAM_STREAMS[breakName] : null; // inline cam only when a proxy base is set
+  const links = LIVE_CAM_LINKS[breakName] || [];
+  if (!slug && !links.length) { btn.style.display = 'none'; return; }
   btn.style.display = '';
-  if (cams.length === 1) {
-    btn.innerHTML = '↗ CAM';
+
+  // Ordered actions: inline stream first (if any), then external page links.
+  const actions = [];
+  if (slug) actions.push({ kind: 'stream', html: '▶ CAM' });
+  links.forEach(c => actions.push({ kind: 'ext', url: c.url, html: '↗ ' + c.label }));
+
+  if (actions.length === 1) {
+    const a = actions[0];
     btn.style.padding = '4px 8px';
-    btn.onclick = () => window.open(cams[0].url, '_blank');
-  } else {
-    btn.style.padding = '2px';
-    btn.innerHTML = cams.map((c, i) =>
-      `<span onclick="event.stopPropagation();window.open('${c.url}','_blank')" style="display:inline-block;padding:2px 7px;cursor:pointer;${i < cams.length - 1 ? 'border-right:1px solid rgba(255,255,255,0.2);' : ''}">↗ ${c.label}</span>`
-    ).join('');
-    btn.onclick = null;
+    btn.innerHTML = a.html;
+    btn.onclick = () => (a.kind === 'stream') ? openCamStream(slug, breakName) : window.open(a.url, '_blank');
+    return;
   }
+
+  btn.style.padding = '2px';
+  btn.onclick = null;
+  btn.innerHTML = actions.map((a, i) => {
+    const border = i < actions.length - 1 ? 'border-right:1px solid rgba(255,255,255,0.2);' : '';
+    return `<span class="camAct" data-i="${i}" style="display:inline-block;padding:2px 7px;cursor:pointer;${border}">${a.html}</span>`;
+  }).join('');
+  btn.querySelectorAll('.camAct').forEach(sp => {
+    sp.addEventListener('click', e => {
+      e.stopPropagation();
+      const a = actions[+sp.dataset.i];
+      (a.kind === 'stream') ? openCamStream(slug, breakName) : window.open(a.url, '_blank');
+    });
+  });
 }
 
 function toggleLiveCam() {} // handled by showLiveCamButton's onclick
+
+// ─── Inline live-cam player (HLS via the NAS proxy / Tailscale Funnel) ───────
+let _hlsScriptPromise = null;
+function loadHlsLib() {
+  if (window.Hls) return Promise.resolve();
+  if (_hlsScriptPromise) return _hlsScriptPromise;
+  _hlsScriptPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+  return _hlsScriptPromise;
+}
+
+let _camHls = null;
+async function openCamStream(slug, title) {
+  let ov = document.getElementById('camOverlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'camOverlay';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(3,5,12,0.92);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;';
+    ov.innerHTML =
+      '<div style="width:100%;max-width:960px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;color:#fff;font-family:\'DM Mono\',monospace;font-size:12px;letter-spacing:1px;">' +
+          '<span id="camOverlayTitle"></span>' +
+          '<span id="camOverlayClose" style="cursor:pointer;font-size:20px;line-height:1;padding:4px 10px;">✕</span>' +
+        '</div>' +
+        '<video id="camVideo" controls autoplay muted playsinline style="width:100%;background:#000;border-radius:8px;max-height:72vh;"></video>' +
+        '<div id="camOverlayMsg" style="color:#89a;font-family:\'DM Mono\',monospace;font-size:10px;margin-top:6px;min-height:12px;"></div>' +
+      '</div>';
+    ov.addEventListener('click', e => { if (e.target === ov) closeCamStream(); });
+    ov.querySelector('#camOverlayClose').addEventListener('click', closeCamStream);
+    document.body.appendChild(ov);
+  }
+  ov.querySelector('#camOverlayTitle').textContent = '🌊 ' + title + ' — live';
+  const msg = ov.querySelector('#camOverlayMsg');
+  msg.textContent = 'Connecting…';
+  ov.style.display = 'flex';
+
+  const video = ov.querySelector('#camVideo');
+  const src = `${CAM_PROXY_BASE}/surfcam/${slug}/playlist.m3u8`;
+  if (_camHls) { try { _camHls.destroy(); } catch (e) {} _camHls = null; }
+
+  try { await loadHlsLib(); } catch (e) { /* fall through to native */ }
+
+  if (window.Hls && Hls.isSupported()) {
+    _camHls = new Hls({ liveSyncDurationCount: 3 });
+    _camHls.on(Hls.Events.MANIFEST_PARSED, () => { msg.textContent = ''; });
+    _camHls.on(Hls.Events.ERROR, (evt, data) => {
+      if (data && data.fatal) msg.textContent = 'Stream unavailable — the cam may be offline.';
+    });
+    _camHls.loadSource(src);
+    _camHls.attachMedia(video);
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = src; // Safari native HLS
+    video.addEventListener('loadedmetadata', () => { msg.textContent = ''; }, { once: true });
+    video.addEventListener('error', () => { msg.textContent = 'Stream unavailable — the cam may be offline.'; }, { once: true });
+  } else {
+    msg.textContent = 'Live video isn\'t supported on this browser.';
+  }
+}
+
+function closeCamStream() {
+  const ov = document.getElementById('camOverlay');
+  if (!ov) return;
+  if (_camHls) { try { _camHls.destroy(); } catch (e) {} _camHls = null; }
+  const video = ov.querySelector('#camVideo');
+  if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {} }
+  ov.style.display = 'none';
+}
 
 // Hide break selector fade when scrolled to end
 let currentTab = 'conditions';
@@ -7478,8 +8653,11 @@ function switchTab(tab) {
   const nameBar   = document.getElementById('breakNameBar');
   if (photoWrap) photoWrap.style.display = breakContext ? '' : 'none';
   if (nameBar)   nameBar.style.display   = breakContext ? '' : 'none';
-  if (tab === 'planner' && cachedData?.swell) {
-    setTimeout(() => renderSwellChart(cachedData.swell), 50);
+  if (tab === 'planner') {
+    // Recompute the planner on open so the time-aware Pick of the Day (and the
+    // remaining-window scores) reflect the current hour, not the last render.
+    if (cachedData?.forecast) { try { renderSessionPlanner(cachedData.forecast, cachedData.swell); } catch {} }
+    if (cachedData?.swell) setTimeout(() => renderSwellChart(cachedData.swell), 50);
   }
   if (tab === 'log') {
     initLogTab();
