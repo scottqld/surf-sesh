@@ -23,6 +23,7 @@ cp "$ROOT"/sw.js "$ROOT"/manifest.json "$ROOT"/icon-192.png "$ROOT"/icon-512.png
 sed \
   -e "s#const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';#const WORKER_URL = window.location.origin + '/api';#" \
   -e "s#'https://surf-worker.scottsurf.workers.dev/ai'#WORKER_URL + '/ai'#" \
+  -e "s#const CAM_PROXY_BASE = 'https://nas.tail147fa0.ts.net:8443';#const CAM_PROXY_BASE = window.location.origin;#" \
   -e "s#${OLD_VAPID}#${NEW_VAPID}#g" \
   "$ROOT/index.html" > "$OUT/index.html"
 
@@ -30,4 +31,5 @@ echo "built -> $OUT"
 ls -la "$OUT"
 echo "worker literals left (want 0):   $(grep -c 'surf-worker.scottsurf.workers.dev' "$OUT/index.html" || true)"
 echo "origin-relative WORKER_URL (1):  $(grep -c \"window.location.origin + '/api'\" "$OUT/index.html" || true)"
+echo "origin CAM_PROXY_BASE (want 1):  $(grep -c 'const CAM_PROXY_BASE = window.location.origin;' "$OUT/index.html" || true)"
 echo "new VAPID present (want 1):      $(grep -c "$NEW_VAPID" "$OUT/index.html" || true)"
