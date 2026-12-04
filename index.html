@@ -1520,7 +1520,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '20.9';
+const APP_VERSION = '21.0';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -5645,7 +5645,7 @@ async function loadNightMode() {
 const SESSION_STORE_KEY = 'surfcall_sessions_v1';
 let _logSurfed = true; // true = surfed (rate it); false = checked the surf but didn't go out
 let _logScore = null;
-let _logWaves = null; // selected waves-caught bucket (0, 1, 2, 3, '5+', '10+') or null
+let _logWaves = null; // selected waves-caught bucket (0, '1-3', '4-9', '10+') or null
 let _logSweep = null; // your sweep/current call: 'None' | 'Slight' | 'Strong'
 let _logSize  = null; // your observed size bucket (ft): '<1'..'6+'
 let _logCond = 'auto'; // manual surface call — 'auto' defers to the wind guess; else 'messy'|'bumpy'|'clean'|'glassy'
@@ -5656,7 +5656,7 @@ const COND_OPTS = [ // Auto (default) + 4 divergent surface calls (worst→best)
   { v: 'clean',  label: 'Clean'  },
   { v: 'glassy', label: 'Glassy' },
 ];
-const WAVE_OPTIONS  = [0, 1, 2, 3, '5+', '10+'];
+const WAVE_OPTIONS  = [0, '1-3', '4-9', '10+'];
 const SWEEP_OPTIONS = ['None', 'Slight', 'Strong'];
 const SIZE_OPTIONS  = ['<1', '1-2', '2-3', '3-4', '4-6', '6+'];
 let _logTod   = null; // legacy — older records only
@@ -6420,7 +6420,7 @@ function selectLogScore(n) {
   }
 }
 
-// Waves-caught picker — preset buckets (1, 2, 3, 5+, 10+), tap again to clear
+// Waves-caught picker — preset buckets (0, 1-3, 4-9, 10+), tap again to clear
 function renderLogWavesPicker() {
   const cont = document.getElementById('logWavesPicker');
   if (!cont) return;
@@ -6664,7 +6664,7 @@ function commitLogSession() {
   // both a surfed session and a surf check.
   let board       = _logSurfed ? (document.getElementById('logBoard')?.value?.trim() || '') : '';
   if (board === '__add__') board = '';
-  const waves     = _logSurfed ? _logWaves : null; // preset bucket: 0, 1, 2, 3, '5+', '10+' or null
+  const waves     = _logSurfed ? _logWaves : null; // preset bucket: 0, '1-3', '4-9', '10+' or null
 
   const all = getAllSessionsRaw();
   // Each submit is a new record — log as many sessions per day as you like.
@@ -7476,8 +7476,9 @@ function renderTotals() {
   const totalSessions = surfed.length;
   const wavesSessions = surfed.filter(s => s.waves != null);
   const totalWaves = wavesSessions.reduce((a, s) => a + waveBucketToNum(s.waves), 0);
-  // Buckets are minimums (5+/10+), so the sum is a lower bound → show a "+"
-  const approx = wavesSessions.some(s => typeof s.waves === 'string' && s.waves.includes('+'));
+  // Buckets are minimums (ranges like 1-3/4-9 and open-ended 10+ sum by their low
+  // end), so the total is a lower bound → show a "+"
+  const approx = wavesSessions.some(s => typeof s.waves === 'string' && (s.waves.includes('+') || s.waves.includes('-')));
 
   if (!sessions.length) {
     panel.innerHTML = `<div style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">Log a session to see your totals.</div>`;
