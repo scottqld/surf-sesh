@@ -1489,8 +1489,8 @@
 </button>
 
 <script>
-const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '21.1';
+const WORKER_URL = 'https://nas.tail147fa0.ts.net/api'; // NAS API (Tailscale) — one shared store for logs + settings
+const APP_VERSION = '21.2';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -2644,7 +2644,7 @@ async function generateAiSummary(breakData, forecast, score) {
 Data: score ${score}/10, swell ${swell}${period ? ' @ ' + period : ''}, wind ${wind}, ${ftStr ? 'face height ' + ftStr + ', ' : ''}${weather}. ${score >= 7 ? 'Good conditions.' : score >= 5 ? 'Average conditions.' : 'Poor conditions.'}`;
 
   try {
-    const res = await fetch('https://surf-worker.scottsurf.workers.dev/ai', {
+    const res = await fetch(WORKER_URL + '/ai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -8550,7 +8550,7 @@ window.addEventListener('appinstalled', () => {
 })();
 
 // ─── PUSH NOTIFICATIONS (Settings tab) ───────────────────────────────────────
-const VAPID_PUBLIC_KEY = 'BCb7XtE1ipTeb_yJArg29xPCwJXQnnREgfLyGt47MiYnUniKWZxonlQmwJwWWRcQ3Wpqnz_pS7ZFEiAbBrgXiu8';
+const VAPID_PUBLIC_KEY = 'BGUwxhO4NBmIhvVpLYCF4D37nCQqePFmjihpvq-nWYmvZH8sbnhDklBFAaNk2o2RW--DaRmcXm7CTgNsNYiIOS0';
 
 function urlBase64ToUint8Array(b64) {
   const pad = '='.repeat((4 - b64.length % 4) % 4);
