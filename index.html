@@ -801,33 +801,6 @@
     100% { transform: translateX(-100%); }
   }
 
-  .night-banner { display: none !important; }
-
-  /* Night mode — subtle body tint */
-  body.night-mode { background: #dfe7ef; }
-
-  /* Night mode overnight banner */
-  .night-banner {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 20px 6px;
-  }
-  .night-banner-label {
-    font-family: 'DM Mono', monospace;
-    font-size: 11px;
-    color: var(--muted);
-  }
-  .night-banner-pill {
-    font-family: 'DM Mono', monospace;
-    font-size: 10px;
-    color: var(--muted);
-    border: 1px solid var(--border);
-    padding: 2px 8px;
-    border-radius: 10px;
-    letter-spacing: 0.5px;
-  }
-
   /* ─── FORECAST DAY TABS ─────────────────────────────────────────────────── */
   #forecastDayTabs {
     display: flex;
@@ -1116,9 +1089,6 @@
     <div id="breakNotes" style="margin:8px 20px 0;"></div>
     <div id="diTripCard" style="display:none;margin:8px 20px 0;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;"></div>
     <div id="warningBanner" class="warning-banner"></div>
-    <div id="nightBanner" class="night-banner" style="display:none;">
-      <span class="night-banner-inner">Live conditions resume at 4am &nbsp;&nbsp;·&nbsp;&nbsp; Live conditions resume at 4am &nbsp;&nbsp;·&nbsp;&nbsp; Live conditions resume at 4am</span>
-    </div>
     <div id="forecastDayTabs"></div>
     <div class="current-card" id="currentCard"></div>
     <div id="forecastDayPanel"></div>
@@ -1511,7 +1481,7 @@
   <button id="installBtn" onclick="installPWA()" style="display:none;position:fixed;bottom:76px;right:16px;z-index:999;background:var(--accent);color:#000;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:1.5px;font-weight:700;border:none;border-radius:20px;padding:10px 16px;cursor:pointer;box-shadow:0 4px 16px rgba(0,218,216,0.4);">⊕ ADD TO HOME</button>
 </nav>
 
-<button class="refresh-btn" id="refreshBtn" onclick="isActiveHours() ? loadData(true) : loadNightMode()" title="Refresh">
+<button class="refresh-btn" id="refreshBtn" onclick="loadData(true)" title="Refresh">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
     <polyline points="23 4 23 10 17 10"></polyline>
     <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
@@ -1520,7 +1490,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '21.0';
+const APP_VERSION = '21.1';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -1624,7 +1594,6 @@ let BREAKS = [
 
 let currentBreak = 0;
 let _userPickedBreak = false; // once the user picks a break manually, auto-selection stops overriding it
-let _wasNightLoad = false;    // true while the last data load was night mode
 let _bestPick = null;         // { idx, score, name, adv } from updateBreakIndicators
 let _windOutlook = null;      // Open-Meteo hourly wind forecast (Brisbane-local times)
 const WIND_CACHE_KEY = 'surfsesh_wind_outlook_v1'; // stale-while-revalidate cache for the above
@@ -1700,7 +1669,7 @@ let _extrasCacheByDay = {};
  * @param {object} forecast        - the full forecast object
  * @param {number} forecastStartIdx - which index of forecast.forecasts is tab 0
  * @param {number} realDayStart    - which real day (0=today) tab 0 represents (for tides/_periodByDay)
- * @param {object|null} prefixEntry - optional BOM day entry to prepend as a TODAY tab (night mode)
+ * @param {object|null} prefixEntry - optional BOM day entry to prepend as a TODAY tab
  */
 function renderForecastTabs(forecast, forecastStartIdx, realDayStart, prefixEntry = null) {
   // Build a flat list: [{ day, realDayIdx }, ...] covering all tabs
@@ -1802,7 +1771,7 @@ function selectForecastTab(tabIdx) {
   // NOW tab in day mode: the live conditions card carries swell/wind/surf/score,
   // so the panel only adds what the card doesn't have — weather, day tides, windows.
   const liveCard = document.getElementById('currentCard');
-  const showLive = realDayIdx === 0 && isActiveHours() && liveCard && liveCard.innerHTML.trim() !== '';
+  const showLive = realDayIdx === 0 && liveCard && liveCard.innerHTML.trim() !== '';
   if (liveCard) liveCard.style.display = showLive ? '' : 'none';
 
   if (showLive) {
@@ -1890,7 +1859,7 @@ function selectForecastTab(tabIdx) {
  */
 function updateChipScoresForDay(realDayIdx, day, forecast) {
   if (!forecast || !day) return;
-  const liveToday = realDayIdx === 0 && isActiveHours();
+  const liveToday = realDayIdx === 0;
   // Same canonical per-break/day score the panel badge uses, so each chip's
   // number matches that break's THROUGH THE DAY row (live "now" today, else peak).
   const scoreFor  = b => dayBreakScore(realDayIdx, b, { forecasts: [day], ...dayScoreAux(forecast, realDayIdx) });
@@ -1942,7 +1911,7 @@ function updateChipScoresForDay(realDayIdx, day, forecast) {
 }
 
 /**
- * Build the 2-column forecast panel card (used for today, tomorrow, night-mode blocks).
+ * Build the 2-column forecast panel card (used for today and tomorrow blocks).
  * @param {object} day     - BOM forecast day object
  * @param {object} opts    - configuration
  *   scoreId    {string}  - ID for the score badge wrapper div ('' = no badge)
@@ -2004,7 +1973,7 @@ function hourlyForecastFor(realDayIdx, hr, b, liveWind = false) {
   const waveH  = si >= 0 ? sw.wave_height?.[si] : null;
   let   wDir   = wi >= 0 && wind.wind_direction_10m ? degToCompass(wind.wind_direction_10m[wi]) : null;
   let   wKmh   = wi >= 0 && wind.wind_speed_10m?.[wi] != null ? Math.round(wind.wind_speed_10m[wi]) : null;
-  if (liveWind && isActiveHours()) {
+  if (liveWind) {
     const obs = cachedData?.wind;
     if (obs && !obs.error && obs.wind_dir) { wDir = obs.wind_dir; if (obs.wind_kmh != null) wKmh = Math.round(obs.wind_kmh); }
   }
@@ -2025,7 +1994,8 @@ function hourlyForecastFor(realDayIdx, hr, b, liveWind = false) {
 function nowSlotHour() {
   const hr = getBrisbaneHour();
   const slots = [6, 8, 10, 12, 14, 16, 18];
-  if (hr < slots[0]) return slots[0];
+  // Overnight (before 6am / from 8pm) no daylight slot covers now — score the real hour.
+  if (hr < slots[0] || hr >= 20) return hr;
   for (let i = slots.length - 1; i >= 0; i--) if (hr >= slots[i]) return slots[i];
   return slots[0];
 }
@@ -2096,7 +2066,7 @@ function dayPeakScore(realDayIdx, b) {
  */
 function dayBreakScore(realDayIdx, b, bomFc) {
   if (!b) return null;
-  if (realDayIdx === 0 && isActiveHours()) {
+  if (realDayIdx === 0) {
     const live = liveBreakScore(b);
     if (live != null) return live;
   }
@@ -2926,7 +2896,7 @@ function scoreBreak(breakData, forecast, isCurrent = false, applyCalib = true) {
   // Live scoring: prefer the observed wind (what the NOW card displays) over
   // BOM's all-day forecast text — e.g. a light morning ESE shouldn't score as
   // the afternoon's forecast E 19-28 km/h onshore.
-  if (isCurrent && isActiveHours()) {
+  if (isCurrent) {
     const obs = cachedData?.wind;
     if (obs && !obs.error && obs.wind_dir) {
       windDir = obs.wind_dir;
@@ -3052,13 +3022,11 @@ function scoreBreakExplain(breakData, forecast) {
   let windSpeedKts = extractWindSpeedKts(current.winds || '');
   // Mirror scoreBreak's live-wind preference so the breakdown matches the score
   let windIsLiveObs = false;
-  if (isActiveHours()) {
-    const obs = cachedData?.wind;
-    if (obs && !obs.error && obs.wind_dir) {
-      windDir = obs.wind_dir;
-      if (obs.wind_kmh != null) windSpeedKts = obs.wind_kmh / 1.852;
-      windIsLiveObs = true;
-    }
+  const obs = cachedData?.wind;
+  if (obs && !obs.error && obs.wind_dir) {
+    windDir = obs.wind_dir;
+    if (obs.wind_kmh != null) windSpeedKts = obs.wind_kmh / 1.852;
+    windIsLiveObs = true;
   }
   const { ideal, acceptable, avoid } = breakData;
 
@@ -3427,16 +3395,13 @@ function conditionNote(breakData, forecast) {
 }
 
 ///////////////////////////////////////////////////
-function updateBreakIndicators(forecast, isLive = isActiveHours()) {
+function updateBreakIndicators(forecast) {
   // Make sure the chips exist (e.g. after BREAKS changed from the worker)
   const cont = document.getElementById('breakChips');
   if (cont && cont.children.length !== BREAKS.length) renderBreakChips();
 
-  // Score each break the same way the visible panel does: live score in day
-  // mode, canonical tomorrow inputs at night — so the pick matches the UI.
-  const scoreNow = b => isLive
-    ? liveBreakScore(b)
-    : scoreBreak(b, { forecasts: [forecast.forecasts[0]], ...dayScoreAux(forecast, 1) });
+  // Score each break the same way the visible panel does (live score) so the pick matches the UI.
+  const scoreNow = b => liveBreakScore(b);
 
   let bestScore = -1, bestBreak = null;
   BREAKS.forEach((b, i) => {
@@ -3640,19 +3605,12 @@ function tideAtHour(realDayIdx, hr) {
   const tides = cachedData?.tides?.noosa?.tides;
   if (!tides?.length) return null;
   const bd = getBrisbaneNow(realDayIdx);
-  const dateStr = `${String(bd.getUTCDate()).padStart(2,'0')}/${String(bd.getUTCMonth()+1).padStart(2,'0')}/${bd.getUTCFullYear()}`;
-  const day = tides.filter(t => t.date === dateStr).map(t => {
-    const [h, m] = t.time.split(':').map(Number);
-    return { min: h * 60 + m, height: parseFloat(t.height), type: t.type };
-  }).sort((a, b) => a.min - b.min);
-  if (day.length < 2) return null;
-  const slotMin = hr * 60;
-  let prev = null, next = null;
-  for (const t of day) { if (t.min <= slotMin) prev = t; else { next = t; break; } }
+  const atMs = Date.UTC(bd.getUTCFullYear(), bd.getUTCMonth(), bd.getUTCDate(), hr);
+  const { prev, next } = surroundingTides(tides, atMs);
   if (!prev || !next) return null;
-  const span = next.min - prev.min;
-  const cosT = span > 0 ? (1 - Math.cos(Math.PI * (slotMin - prev.min) / span)) / 2 : 0;
-  return { current: prev.height + (next.height - prev.height) * cosT, rising: next.type === 'High' };
+  const span = next.ms - prev.ms;
+  const cosT = span > 0 ? (1 - Math.cos(Math.PI * (atMs - prev.ms) / span)) / 2 : 0;
+  return { current: parseFloat(prev.height) + (parseFloat(next.height) - parseFloat(prev.height)) * cosT, rising: next.type === 'High' };
 }
 
 /**
@@ -3691,7 +3649,7 @@ function intradayTimelineHTML(realDayIdx) {
     // complete (the other day tabs show all slots); already-passed slots are
     // dimmed rather than dropped, with NOW still highlighted and later slots live.
     const isPast = realDayIdx === 0 && !isNowSlot && nowHr >= hr + 2;
-    if (isNowSlot && isActiveHours()) {
+    if (isNowSlot) {
       const obs = cachedData?.wind;
       if (obs && !obs.error && obs.wind_dir) {
         wDir = obs.wind_dir;
@@ -3819,34 +3777,33 @@ function fmtHeight(m) {
   return `~${ft}ft`;
 }
 
+/** Brisbane wall-clock as a UTC-epoch ms (same convention as getBrisbaneNow) for an MSQ 'DD/MM/YYYY' + 'HH:MM' tide. */
+function tideBrisbaneMs(t) {
+  const [dd, mm, yyyy] = t.date.split('/').map(Number);
+  const [h, m] = t.time.split(':').map(Number);
+  return Date.UTC(yyyy, mm - 1, dd, h, m);
+}
+
+/** Tides immediately before/after a Brisbane-ms instant, looking across midnight. */
+function surroundingTides(tideList, atMs) {
+  const all = tideList.map(t => ({ ...t, ms: tideBrisbaneMs(t) })).sort((a, b) => a.ms - b.ms);
+  let prev = null, next = null;
+  for (const t of all) { if (t.ms <= atMs) prev = t; else { next = t; break; } }
+  return { prev, next };
+}
+
 function getCurrentTide(tides) {
   if (!tides || !tides.tides || tides.tides.length === 0) return null;
-  const now = new Date();
-  const todayStr = `${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()}`;
-  const todayTides = tides.tides.filter(t => t.date === todayStr);
-  if (todayTides.length === 0) return null;
-
-  // Convert tide times to today's Date objects
-  const tidesWithDates = todayTides.map(t => {
-    const [h, m] = t.time.split(':').map(Number);
-    const d = new Date();
-    d.setHours(h, m, 0, 0);
-    return { ...t, dateObj: d };
-  });
-
-  // Find the surrounding tides
-  const past = tidesWithDates.filter(t => t.dateObj <= now);
-  const future = tidesWithDates.filter(t => t.dateObj > now);
-  const prev = past[past.length - 1];
-  const next = future[0];
-
+  // Brisbane time regardless of the device's timezone (e.g. when away in Melbourne)
+  const nowMs = getBrisbaneNow().getTime();
+  const { prev, next } = surroundingTides(tides.tides, nowMs);
   if (!prev || !next) return null;
 
-  const totalMins = (next.dateObj - prev.dateObj) / 60000;
-  const elapsed = (now - prev.dateObj) / 60000;
+  const totalMins = (next.ms - prev.ms) / 60000;
+  const elapsed = (nowMs - prev.ms) / 60000;
   const pct = Math.round((elapsed / totalMins) * 100);
   const rising = next.type === 'High';
-  const minsToNext = Math.round((next.dateObj - now) / 60000);
+  const minsToNext = Math.round((next.ms - nowMs) / 60000);
   const hToNext = Math.floor(minsToNext / 60);
   const mToNext = minsToNext % 60;
   const timeToNext = hToNext > 0 ? `${hToNext}h ${mToNext}m` : `${mToNext}m`;
@@ -4757,15 +4714,14 @@ function renderAll(data) {
     }
   }
 
-  // Jump to the recommended break on first load and when going live after a
-  // night-mode session — but never override a break the user picked themselves.
+  // Jump to the recommended break on first load — but never override a break
+  // the user picked themselves.
   const bestIdx = updateBreakIndicators(data.forecast);
   const homeIdx = homeBreakIdx();
   const autoIdx = homeIdx >= 0 ? homeIdx : bestIdx;   // home break wins over best-of-day
-  const initialBreak = (!_userPickedBreak && (!_hasLoaded || _wasNightLoad)) ? autoIdx : currentBreak;
+  const initialBreak = (!_userPickedBreak && !_hasLoaded) ? autoIdx : currentBreak;
   _hasLoaded = true;
   _lastLoadAt = Date.now();
-  _wasNightLoad = false;
 
   document.getElementById('loadingEl').style.display = 'none';
   document.getElementById('content').classList.add('visible');
@@ -5436,204 +5392,6 @@ function renderSwellChart(swellData) {
       lastLabelX = x;
     }
   });
-}
-
-async function loadNightMode() {
-  _wasNightLoad = true; // lets the next live load re-pick the best break (unless user chose one)
-  document.body.classList.add('night-mode');
-  const btn = document.getElementById('refreshBtn');
-  btn.classList.add('spinning');
-  document.getElementById('loadingEl').style.display = 'flex';
-  document.getElementById('content').classList.remove('visible');
-  document.getElementById('errorEl').style.display = 'none';
-
-  try {
-    const res = await fetch(`${WORKER_URL}/all`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    cachedData = data;
-
-    // Attach period data so setBreak scoring works
-    // At night, use 17:00 Brisbane time as the representative end-of-day reading
-    let nightPeriod = null;
-    let nightWaveHeight = null;
-    let nightWindWaveHeight = null;
-    let nightWindWavePeriod = null;
-    if (data.swell && data.swell.hourly) {
-      // 17:00 Brisbane = 07:00 UTC. Build 'YYYY-MM-DDTHH' string for that hour.
-      const eveningDate = getBrisbaneNow();
-      eveningDate.setUTCHours(7, 0, 0, 0); // 07:00 UTC = 17:00 Brisbane
-      const eveningStr  = eveningDate.toISOString().slice(0, 13);
-      const tomorrowStr = getBrisbaneHourStr(1);
-      const times = data.swell.hourly.time;
-      const periodArr  = data.swell.hourly.swell_wave_period || data.swell.hourly.wave_period || null;
-      const heightArr  = data.swell.hourly.swell_wave_height || data.swell.hourly.wave_height || null;
-      const windHArr   = data.swell.hourly.wind_wave_height || null;
-      const windTArr   = data.swell.hourly.wind_wave_period || null;
-      const idxEvening = times.findIndex(t => t.startsWith(eveningStr));
-      const idxTmrw    = times.findIndex(t => t.startsWith(tomorrowStr));
-      const useIdx = idxEvening > -1 ? idxEvening : 0;
-      nightPeriod          = periodArr  ? periodArr[useIdx]  : null;
-      nightWaveHeight      = heightArr  ? heightArr[useIdx]  : null;
-      nightWindWaveHeight  = windHArr   ? windHArr[useIdx]   : null;
-      nightWindWavePeriod  = windTArr   ? windTArr[useIdx]   : null;
-      data.forecast._period          = nightPeriod;
-      data.forecast._periodTomorrow  = periodArr && idxTmrw > -1 ? periodArr[idxTmrw] : null;
-
-      // Per-day swell height, direction and period from Open-Meteo (days 0–2)
-      const swellHArr2   = data.swell.hourly.wave_height || data.swell.hourly.swell_wave_height || null;
-      const swellDirArr2 = data.swell.hourly.swell_wave_direction || null;
-      data.forecast._swellHeightByDay = [0, 1, 2].map(i => {
-        const dayStr = getBrisbaneDateStr(i);
-        const idxs = times.reduce((a, t, idx) => { if (t.startsWith(dayStr)) a.push(idx); return a; }, []);
-        if (!idxs.length || !swellHArr2) return null;
-        const morning = idxs.filter(idx => { const h = parseInt(times[idx].split('T')[1]); return h >= 6 && h <= 12; });
-        const vals = (morning.length ? morning : idxs).map(idx => swellHArr2[idx]).filter(v => v != null);
-        return vals.length ? Math.round(Math.max(...vals) * 10) / 10 : null;
-      });
-      data.forecast._swellDirByDay = [0, 1, 2].map(i => {
-        const dayStr = getBrisbaneDateStr(i);
-        const idxs = times.reduce((a, t, idx) => { if (t.startsWith(dayStr)) a.push(idx); return a; }, []);
-        if (!idxs.length || !swellDirArr2) return null;
-        const dirs = idxs.map(idx => swellDirArr2[idx]).filter(v => v != null);
-        if (!dirs.length) return null;
-        const freq = {};
-        dirs.forEach(d => { const c = degToCompass(d); freq[c] = (freq[c] || 0) + 1; });
-        return Object.entries(freq).sort((a, b) => b[1] - a[1])[0][0];
-      });
-      data.forecast._periodByDay = [0, 1, 2].map(i => {
-        if (i === 0) return data.forecast._period;
-        if (i === 1) return data.forecast._periodTomorrow;
-        const dayStr = getBrisbaneDateStr(2); // day after tomorrow
-        const idxs = times.reduce((a, t, idx) => { if (t.startsWith(dayStr)) a.push(idx); return a; }, []);
-        if (!idxs.length || !periodArr) return null;
-        const vals = idxs.map(idx => periodArr[idx]).filter(v => v != null);
-        return vals.length ? Math.round(vals.reduce((s, v) => s + v, 0) / vals.length) : null;
-      });
-    }
-    data.forecast._tide = getCurrentTide(data.tides.noosa);
-
-    // Night mode shows TOMORROW — shift scoring context so setBreak scores tomorrow not today
-    // Use tomorrow's period and swell direction so score matches what the card displays
-    data.forecast._period   = data.forecast._periodTomorrow;
-    data.forecast._swellDir = data.forecast._swellDirByDay?.[1] ?? null;
-    // Save today's BOM entry before slicing (used as TODAY tab prefix in renderForecastTabs)
-    const todayForecastEntry = data.forecast.forecasts[0];
-    // Replace forecasts[0] with tomorrow's BOM text so scoreBreak reads tomorrow's winds/swell
-    data.forecast.forecasts = data.forecast.forecasts.slice(1);
-
-    // Update BREAKS from worker data
-    if (data.breaks && Array.isArray(data.breaks) && data.breaks.length > 0) {
-      BREAKS = applyBreakPatches(data.breaks);
-    }
-
-    // Compute time until 4am for banner and card header
-    const nowBrisbane = getBrisbaneNow();
-    const hN4 = nowBrisbane.getUTCHours();
-    const mN4 = nowBrisbane.getUTCMinutes();
-    let minsUntil4am = 0;
-    if (hN4 >= 18 || hN4 < 4) {
-      const mins = hN4 * 60 + mN4;
-      const target = hN4 >= 18 ? (24 * 60 + 4 * 60) : 4 * 60;
-      minsUntil4am = target - mins;
-    }
-    const timeStr = minsUntil4am > 60
-      ? `${Math.floor(minsUntil4am / 60)}h ${minsUntil4am % 60}m`
-      : minsUntil4am > 0 ? `${minsUntil4am}m` : 'soon';
-
-    const currentCard = document.getElementById('currentCard');
-    if (currentCard) currentCard.innerHTML = '';
-
-    // Overnight banner in currentCard
-    const tomorrow = data.forecast.forecasts[0];
-    const currentCardEl = document.getElementById('currentCard');
-    if (currentCardEl) {
-      currentCardEl.innerHTML = `<div class="night-banner">
-        <span class="night-banner-label">🌙 Overnight</span>
-        <span class="night-banner-pill">Live at 4am · in ${timeStr}</span>
-      </div>`;
-    }
-
-    // Planner tomorrow card
-    const nmSst = cachedData?.buoy?.SST ? Math.round(cachedData.buoy.SST) + '°C' : null;
-    if (tomorrow) {
-      const tmrwTidesNm    = getTidesForDay(1);
-      const tmrwTidesStrNm = tmrwTidesNm.slice(0, 4).map(t => `${t.type} ${formatTideTime(t.time)} ${parseFloat(t.height).toFixed(1)}m`).join(' · ');
-      const tmrwPeriodNm   = data.forecast._periodByDay?.[1] ?? data.forecast._periodTomorrow ?? null;
-      const tmrwHeightNm   = data.forecast._swellHeightByDay?.[1] ?? null;
-      const tmrwDirNm      = data.forecast._swellDirByDay?.[1]    ?? null;
-      const tmrwSwellStrNm = fmtSwell(tomorrow.swell, tmrwHeightNm, tmrwDirNm, tmrwPeriodNm);
-      const tmrwSwellDirNm = tmrwDirNm ?? extractDir(shortDir(tomorrow.swell || ''));
-      const tmrwWindDirNm  = resolveWindDir(tomorrow.winds, 1);
-      const tmrwWindSpeedNm = extractWindSpeed(tomorrow.winds || '');
-      const nmScored = BREAKS.map(br => ({ br, s: scoreBreak(br, { forecasts: [tomorrow], ...dayScoreAux(data.forecast, 1) }) }));
-      const nmBest = nmScored.reduce((a, b) => b.s > a.s ? b : a);
-      const plannerTmrwBlock = buildForecastPanelBlock(tomorrow, {
-        sideMargin: '0', // #tomorrowPlannerCard already has 20px side margins
-        scoreId:  'tmrwPlannerScore',
-        surfId:   'fcTmrwSurf',
-        tides:    tmrwTidesNm,
-        tidesStr: tmrwTidesStrNm,
-        swellStr: tmrwSwellStrNm,
-        swellDir: tmrwSwellDirNm,
-        windStr:  `${windDisplayStr(tomorrow.winds, 1) || '—'}${tmrwWindSpeedNm ? ' · ' + tmrwWindSpeedNm : ''}`,
-        windDir:  tmrwWindDirNm,
-        weather:  tomorrow.weather,
-        sst:      nmSst,
-        topMargin: '0',
-        label:    'TOMORROW',
-        sublabel: `${nmBest.br.name.toUpperCase()} · ${(tomorrow.day || '').toUpperCase()}`,
-      });
-      const plannerCard = document.getElementById('tomorrowPlannerCard');
-      if (plannerCard) {
-        plannerCard.innerHTML = plannerTmrwBlock;
-        const sNum = document.getElementById('tmrwPlannerScoreNum');
-        const sLbl = document.getElementById('tmrwPlannerScoreLbl');
-        const sWrap = document.getElementById('tmrwPlannerScore');
-        if (sNum && sLbl && sWrap) {
-          sNum.innerHTML = `<span style="color:${scoreColor(nmBest.s)};">${nmBest.s}</span><span style="font-size:13px;color:var(--muted);">/10</span>`;
-          sLbl.textContent = scoreLabel(nmBest.s, true); sLbl.style.color = scoreColor(nmBest.s);
-          sWrap.style.display = 'flex';
-        }
-      }
-    }
-
-    document.getElementById('loadingEl').style.display = 'none';
-    document.getElementById('content').classList.add('visible');
-    const nmCondLabel = document.getElementById('currentConditionsLabel');
-    if (nmCondLabel) nmCondLabel.textContent = 'TOMORROW\'S CONDITIONS';
-
-    // Forecast day tabs — forecast already sliced (forecasts[0] = tomorrow).
-    // Pass todayForecastEntry as prefix so TODAY tab appears first (labelled "TODAY" at night).
-    renderForecastTabs(data.forecast, 0, 1, todayForecastEntry);
-
-    // First load jumps to the best break (scored on tomorrow at night), same as day mode
-    const bestIdxNm = updateBreakIndicators(data.forecast);
-    const homeIdxNm = homeBreakIdx();
-    const autoIdxNm = homeIdxNm >= 0 ? homeIdxNm : bestIdxNm;   // home break wins over best-of-day
-    const initialBreakNm = (_hasLoaded || _userPickedBreak) ? currentBreak : autoIdxNm;
-    _hasLoaded = true;
-    _lastLoadAt = Date.now();
-
-    requestAnimationFrame(() => {
-      setBreak(initialBreakNm || 0);
-      fetchWindOutlook(); // populates the per-day intraday timeline (future days)
-      renderSwellChart(data.swell);
-      renderTides(data.tides[currentStation]);
-      renderSessionPlanner(data.forecast, data.swell);
-      renderDITripGate(data.forecast, data.swell);
-    });
-
-  } catch (e) {
-    document.getElementById('loadingEl').style.display = 'none';
-    document.getElementById('content').classList.add('visible');
-    setBreak(currentBreak);
-    const errEl = document.getElementById('errorEl');
-    errEl.innerHTML = `<div style="padding:12px 20px;font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">🌙 Overnight · Live conditions resume at 4am.<br><span style="opacity:0.5;font-size:9px;">Forecast unavailable — check back soon.</span></div>`;
-    errEl.style.display = 'block';
-  } finally {
-    btn.classList.remove('spinning');
-  }
 }
 
 // ─── SESSION LOG ────────────────────────────────────────────────────────────
@@ -8677,49 +8435,16 @@ function switchTab(tab) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// Smart scheduler — loads data hourly, but only between 4am and 6pm Brisbane time (UTC+10)
+// Smart scheduler — reloads live data at the top of every hour, day and night
 function getBrisbaneHour() {
   return getBrisbaneNow().getUTCHours();
 }
 
-function isActiveHours() {
-  const h = getBrisbaneHour();
-  return h >= 4 && h < 18;
-}
-
 function scheduleNextLoad() {
   const now = getBrisbaneNow();
-  const h = now.getUTCHours();
-  const m = now.getUTCMinutes();
-  const s = now.getUTCSeconds();
-
-  let msUntilNext;
-
-  if (h >= 4 && h < 18) {
-    // Active hours — schedule for the top of the next hour
-    msUntilNext = ((60 - m) * 60 - s) * 1000;
-  } else {
-    // Outside hours — schedule for 4am Brisbane time
-    let hoursUntil4am;
-    if (h >= 18) {
-      hoursUntil4am = (24 - h) + 4;
-    } else {
-      // h < 4 (overnight)
-      hoursUntil4am = 4 - h;
-    }
-    msUntilNext = (hoursUntil4am * 60 * 60 - m * 60 - s) * 1000;
-  }
-
+  const msUntilNext = ((60 - now.getUTCMinutes()) * 60 - now.getUTCSeconds()) * 1000;
   setTimeout(() => {
-    if (isActiveHours()) {
-      // Clean up night mode UI before full load
-      document.body.classList.remove('night-mode');
-      const ccLabel = document.getElementById('currentConditionsLabel');
-      if (ccLabel) ccLabel.textContent = 'CURRENT CONDITIONS';
-      const currentCard = document.getElementById('currentCard');
-      if (currentCard) { currentCard.innerHTML = ''; currentCard.style.display = ''; }
-      loadData(false);
-    }
+    loadData(false);
     scheduleNextLoad();
   }, msUntilNext);
 }
@@ -8738,12 +8463,8 @@ renderBreakChips();
 // setting it here too makes it hold regardless of the day/night load timing).
 { const _hi = homeBreakIdx(); if (_hi >= 0) currentBreak = _hi; }
 
-// Initial load — always fetch, but night mode only renders future day forecasts
-if (isActiveHours()) {
-  loadData();
-} else {
-  loadNightMode();
-}
+// Initial load — live conditions at any hour
+loadData();
 
 scheduleNextLoad();
 
@@ -8758,14 +8479,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   syncSessions(); // pick up sessions logged on other devices while we were away
   if (Date.now() - _lastLoadAt < 15 * 60 * 1000) return; // recent enough
-  if (isActiveHours()) {
-    document.body.classList.remove('night-mode');
-    const lbl = document.getElementById('currentConditionsLabel');
-    if (lbl) lbl.textContent = 'CURRENT CONDITIONS';
-    loadData(false);
-  } else {
-    loadNightMode();
-  }
+  loadData(false);
 });
 
 // ─── PWA: SERVICE WORKER ──────────────────────────────────────────────────
@@ -8831,7 +8545,7 @@ window.addEventListener('appinstalled', () => {
     const dy = Math.max(0, curY - startY);
     pulling = false;
     if (ind) { ind.style.opacity = '0'; ind.style.transform = 'translateX(-50%) translateY(-40px)'; }
-    if (dy >= THRESHOLD) { isActiveHours() ? loadData() : loadNightMode(); }
+    if (dy >= THRESHOLD) { loadData(); }
   }, { passive: true });
 })();
 

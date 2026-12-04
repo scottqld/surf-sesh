@@ -395,17 +395,15 @@ function scoreMorning(br, allData, dayOffset = 1, offset = 0) {
 
 function getTideNow(tidesData) {
   if (!tidesData?.tides?.length) return null;
-  const now = new Date();
-  const dd = String(now.getDate()).padStart(2,'0'), mm = String(now.getMonth()+1).padStart(2,'0'), yyyy = now.getFullYear();
-  const todayStr = `${dd}/${mm}/${yyyy}`;
-  const todayTides = tidesData.tides.filter(t => t.date === todayStr);
-  if (!todayTides.length) return null;
-  const withDates = todayTides.map(t => {
+  // MSQ tide times are Brisbane wall-clock; compare in Brisbane time (this runs
+  // in UTC) and look across midnight so it still works overnight.
+  const now = getBrisbaneDate().getTime();
+  const withDates = tidesData.tides.map(t => {
+    const [dd, mm, yyyy] = t.date.split('/').map(Number);
     const [h, m] = t.time.split(':').map(Number);
-    const d = new Date(); d.setHours(h, m, 0, 0);
-    return { ...t, d };
-  });
-  const prev = [...withDates].filter(t => t.d <= now).pop();
+    return { ...t, d: Date.UTC(yyyy, mm - 1, dd, h, m) };
+  }).sort((a, b) => a.d - b.d);
+  const prev = withDates.filter(t => t.d <= now).pop();
   const next = withDates.find(t => t.d > now);
   if (!prev || !next) return null;
   const elapsed = (now - prev.d) / (next.d - prev.d);
