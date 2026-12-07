@@ -1489,8 +1489,8 @@
 </button>
 
 <script>
-const WORKER_URL = 'https://nas.tail147fa0.ts.net/api'; // NAS API (Tailscale) — one shared store for logs + settings
-const APP_VERSION = '21.3';
+const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
+const APP_VERSION = '21.4';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -8617,7 +8617,7 @@ window.addEventListener('appinstalled', () => {
 })();
 
 // ─── PUSH NOTIFICATIONS (Settings tab) ───────────────────────────────────────
-const VAPID_PUBLIC_KEY = 'BGUwxhO4NBmIhvVpLYCF4D37nCQqePFmjihpvq-nWYmvZH8sbnhDklBFAaNk2o2RW--DaRmcXm7CTgNsNYiIOS0';
+const VAPID_PUBLIC_KEY = 'BCb7XtE1ipTeb_yJArg29xPCwJXQnnREgfLyGt47MiYnUniKWZxonlQmwJwWWRcQ3Wpqnz_pS7ZFEiAbBrgXiu8';
 
 function urlBase64ToUint8Array(b64) {
   const pad = '='.repeat((4 - b64.length % 4) % 4);
