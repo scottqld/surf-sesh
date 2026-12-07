@@ -1145,7 +1145,7 @@
       <div id="totalsPanel" style="padding:0 20px 20px;"></div>
 
       <div class="section-label">BY BOARD</div>
-      <div id="boardStatsPanel" style="padding:0 20px 20px;font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">Log sessions with a board to see averages.</div>
+      <div id="boardStatsPanel" style="padding:0 20px 20px;font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">Log sessions with a board and waves caught to see averages.</div>
 
       <div class="section-label">CALIBRATION</div>
       <div id="calibrationPanel" style="padding:0 20px 20px;font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">Log 3+ sessions per break to see accuracy stats.</div>
@@ -1490,7 +1490,7 @@
 
 <script>
 const WORKER_URL = 'https://nas.tail147fa0.ts.net/api'; // NAS API (Tailscale) — one shared store for logs + settings
-const APP_VERSION = '21.2';
+const APP_VERSION = '21.3';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -7215,7 +7215,6 @@ function renderCalibration() {
     : `${toggle}<div style="padding:0 20px;font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">Need 3+ sessions per break to calculate bias.</div>`;
 }
 
-// Per-board average rating across all logged sessions (most-surfed first).
 // Map a waves bucket to a countable minimum (5+ → 5, 10+ → 10) for summing
 function waveBucketToNum(v) {
   if (v == null) return 0;
@@ -7259,31 +7258,26 @@ function renderBoardStats() {
   renderTotals();
   const panel = document.getElementById('boardStatsPanel');
   if (!panel) return;
-  const byBoard = {};
-  getSessions().forEach(s => {
-    const b = (s.board || '').trim();
-    if (b) (byBoard[b] = byBoard[b] || []).push(s);
-  });
-  const rows = Object.entries(byBoard)
-    .map(([board, arr]) => ({ board, n: arr.length, avg: arr.reduce((a, s) => a + s.myScore, 0) / arr.length }))
+  // Waves caught per board (rating reflects the day's conditions, not the board).
+  const surfed = getSessions().filter(s => s.surfed !== false && (s.board || '').trim() && s.waves != null);
+  const rows = _boardWaveRows(surfed)
     .sort((a, b) => b.n - a.n || b.avg - a.avg)
-    .map(({ board, n, avg }) => {
-      const col = avg >= 7 ? 'var(--high)' : avg >= 5 ? 'var(--accent)' : 'var(--muted)';
-      const esc = board.replace(/</g, '&lt;');
+    .map(({ key, n, avg, total, approx }) => {
+      const esc = key.replace(/</g, '&lt;');
       return `<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);">
         <div style="flex:1;min-width:0;">
           <div style="font-family:'Bebas Neue',sans-serif;font-size:17px;color:var(--text);line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc}</div>
-          <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);margin-top:1px;">${n} session${n === 1 ? '' : 's'}</div>
+          <div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);margin-top:1px;">${n} session${n === 1 ? '' : 's'} · ${total}${approx ? '+' : ''} waves total</div>
         </div>
         <div style="flex-shrink:0;text-align:right;">
-          <span style="font-family:'Bebas Neue',sans-serif;font-size:26px;color:${col};line-height:1;">${avg.toFixed(1)}</span>
-          <span style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);">/10 avg</span>
+          <span style="font-family:'Bebas Neue',sans-serif;font-size:26px;color:var(--accent);line-height:1;">~${avg.toFixed(1)}</span>
+          <span style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);">waves/session</span>
         </div>
       </div>`;
     });
   panel.innerHTML = rows.length
     ? `<div style="padding:0 20px;">${rows.join('')}</div>`
-    : `<div style="padding:0 20px;font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">Log sessions with a board to see averages.</div>`;
+    : `<div style="padding:0 20px;font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">Log sessions with a board and waves caught to see averages.</div>`;
 }
 
 // ─── INSIGHTS (forecast accuracy + condition correlation) ───────────────────
@@ -7755,17 +7749,38 @@ function _matchBadgeHTML(realDayIdx, b) {
   </div>`;
 }
 
-// Personal board insight — which of YOUR OWN boards goes best, overall and by
-// swell size (your quiver is yours, so this uses _mySessions, not the pool).
+// Personal board insight — which of YOUR OWN boards catches the most waves,
+// overall and by swell size. Uses waves caught rather than rating: the rating
+// mostly reflects the day's conditions, which don't change with the board you
+// took. Your quiver is yours, so this uses your own surfed sessions only.
 function _renderBoards() {
-  const mine = _mySessions().filter(s => s.board);
+  const _bEsc = (x) => String(x).replace(/</g, '&lt;');
+  const mine = getSessions().filter(s => _isMine(s) && s.surfed !== false && (s.board || '').trim() && s.waves != null);
   if (mine.length < 2) {
-    return `<div class="ins-empty">Log a few sessions with the board you rode and SurfSesh will show which of <b>your</b> boards goes best — overall and by swell size.<br><br>Your board sessions: ${mine.length}/2 so far.</div>`;
+    return `<div class="ins-empty">Log a few sessions with the board you rode <b>and the waves you caught</b>, and SurfSesh will show which of <b>your</b> boards gets you the most waves — overall and by swell size.<br><br>Board sessions with waves logged: ${mine.length}/2 so far.</div>`;
   }
-  const overall = _factorBlock('YOUR BOARDS', '🏄', _groupRows(mine, x => x.board), {
-    legend: 'Bar = your average rating out of 10 · the number after the dot = sessions logged on that board. ★ = best (min 2 sessions).',
-    valueUnit: '/10',
-  });
+  const rows = _boardWaveRows(mine);
+  const minN = 2;
+  const eligible = rows.filter(r => r.n >= minN);
+  const best = eligible.length ? eligible.reduce((a, b) => b.avg > a.avg ? b : a) : null;
+  const maxAvg = Math.max(1, ...rows.map(r => r.avg));
+  const bars = rows.map(r => {
+    const w = Math.max(5, Math.round(r.avg / maxAvg * 100));
+    const col = best && r.key === best.key ? 'var(--high)' : 'var(--accent)';
+    const star = best && r.key === best.key ? ' <span style="color:var(--high);">★</span>' : '';
+    const faint = r.n < minN ? 'opacity:0.45;' : '';
+    return `<div class="ins-bar-row" style="${faint}">
+      <div class="ins-bar-key">${_bEsc(r.key)}${star}</div>
+      <div class="ins-bar-track"><div class="ins-bar-fill" style="width:${w}%;background:${col};"></div></div>
+      <div class="ins-bar-val">~${r.avg.toFixed(1)}<span class="ins-bar-n">·${r.n}</span></div>
+    </div>`;
+  }).join('');
+  const totals = rows.map(r => `${_bEsc(r.key)} ${r.total}${r.approx ? '+' : ''}`).join(' · ');
+  const tip = best ? `<div class="ins-tip">★ Most waves on <b>${_bEsc(best.key)}</b> — about ${best.avg.toFixed(1)} a session across ${best.n} session${best.n === 1 ? '' : 's'}</div>` : '';
+  const overall = `<div class="ins-factor"><div class="ins-factor-title">🏄 YOUR BOARDS · WAVES CAUGHT</div>` +
+    `<div class="ins-legend">Bar = average waves caught per session · the number after the dot = sessions logged on that board. ★ = most waves (min 2 sessions).</div>` +
+    bars + tip +
+    `<div class="ins-legend" style="margin-top:6px;">Total waves: ${totals}</div></div>`;
 
   // Best board per swell-size bucket (prefer the captured forecast height, else
   // the size you called), so it answers "what should I take for this size?".
@@ -7779,20 +7794,72 @@ function _renderBoards() {
   const buckets = { 'Small <1m': [], 'Mid 1–1.5m': [], 'Big 1.5m+': [] };
   mine.forEach(s => { const b = bucketOf(s); if (b) buckets[b].push(s); });
   const picks = Object.entries(buckets).filter(([, arr]) => arr.length).map(([label, arr]) => {
-    const byBoard = {};
-    arr.forEach(s => { (byBoard[s.board] = byBoard[s.board] || []).push(s.myScore); });
-    const top = Object.entries(byBoard)
-      .map(([board, a]) => ({ board, avg: a.reduce((x, y) => x + y, 0) / a.length, n: a.length }))
-      .sort((a, b) => b.avg - a.avg)[0];
+    const top = _boardWaveRows(arr).sort((a, b) => b.avg - a.avg || b.n - a.n)[0];
     return `<div class="ins-bar-row">
       <div class="ins-bar-key">${label}</div>
-      <div class="ins-bar-val" style="flex:1;text-align:right;">🏄 <b style="color:var(--accent2);">${String(top.board).replace(/</g,'&lt;')}</b> · ${top.avg.toFixed(1)}/10<span class="ins-bar-n">·${top.n}</span></div>
+      <div class="ins-bar-val" style="flex:1;text-align:right;">🏄 <b style="color:var(--accent2);">${_bEsc(top.key)}</b> · ~${top.avg.toFixed(1)} waves<span class="ins-bar-n">·${top.n}</span></div>
     </div>`;
   }).join('');
   const bySize = picks
-    ? `<div class="ins-factor"><div class="ins-factor-title">📐 WHAT TO TAKE · BY SIZE</div><div class="ins-legend">Your best-rated board for each swell size · figures are average rating out of 10 · sessions logged.</div>${picks}<div class="ins-tip">Size band is the forecast swell height for the session (or the size you called). From your own sessions only.</div></div>`
+    ? `<div class="ins-factor"><div class="ins-factor-title">📐 WHAT TO TAKE · BY SIZE</div><div class="ins-legend">The board you catch the most waves on for each swell size · average waves per session · sessions logged.</div>${picks}<div class="ins-tip">Size band is the forecast swell height for the session (or the size you called). From your own sessions only.</div></div>`
     : '';
-  return overall + bySize;
+  // Trend over time: per board, your earlier sessions vs your recent ones
+  // (chronological halves), plus a mini bar per session so you can see the run.
+  const byTime = {};
+  mine.slice().sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)).forEach(s => {
+    const b = s.board.trim(), mid = waveBucketMid(s.waves);
+    if (mid != null) (byTime[b] = byTime[b] || []).push(mid);
+  });
+  const TREND_MIN = 4;
+  const trendRows = Object.entries(byTime).filter(([, a]) => a.length >= TREND_MIN).map(([board, a]) => {
+    const half = Math.floor(a.length / 2);
+    const avg = x => x.reduce((p, q) => p + q, 0) / x.length;
+    const early = avg(a.slice(0, half)), recent = avg(a.slice(a.length - half));
+    const diff = recent - early;
+    const arrow = diff >= 1 ? '<span style="color:var(--high);">▲</span>' : diff <= -1 ? '<span style="color:var(--low, #e66);">▼</span>' : '<span style="color:var(--muted);">▶</span>';
+    const last = a.slice(-12), mx = Math.max(1, ...last);
+    const spark = last.map(v => `<span style="display:inline-block;width:4px;margin-right:1px;height:${Math.max(2, Math.round(v / mx * 16))}px;background:var(--accent);vertical-align:bottom;"></span>`).join('');
+    return `<div class="ins-bar-row">
+      <div class="ins-bar-key">${_bEsc(board)}</div>
+      <div style="flex:1;height:16px;line-height:0;">${spark}</div>
+      <div class="ins-bar-val">~${early.toFixed(1)} → ~${recent.toFixed(1)} ${arrow}<span class="ins-bar-n">·${a.length}</span></div>
+    </div>`;
+  }).join('');
+  const trend = `<div class="ins-factor"><div class="ins-factor-title">📈 WAVES OVER TIME · BY BOARD</div>` +
+    (trendRows
+      ? `<div class="ins-legend">Average waves per session in your earlier half of sessions on each board → your recent half. Bars = waves caught in your last 12 sessions on it, oldest first. ▲/▼ = up/down by 1+ wave a session.</div>${trendRows}`
+      : `<div class="ins-legend">Log ${TREND_MIN}+ sessions with waves on a board to see whether you're catching more over time.</div>`) +
+    `</div>`;
+  return overall + trend + bySize +
+    `<div class="ins-foot">Waves are logged in ranges, so averages use each range's midpoint (1-3 → 2, 4-9 → 6.5, 10+ → 12) and totals count each range's low end. Sessions without a waves count are left out.</div>`;
+}
+
+// Rough per-session wave count for averaging: the midpoint of the logged range.
+function waveBucketMid(v) {
+  if (v == null) return null;
+  if (typeof v === 'number') return v;
+  const t = String(v).trim();
+  if (t.endsWith('+')) { const n = parseInt(t, 10); return isNaN(n) ? null : Math.round(n * 1.2); } // 10+ → 12
+  const m = t.match(/^(\d+)\s*-\s*(\d+)$/);
+  if (m) return (Number(m[1]) + Number(m[2])) / 2;
+  const n = parseFloat(t);
+  return isNaN(n) ? null : n;
+}
+
+// Group surfed sessions by board → { key, n, avg (waves/session), total (lower
+// bound), approx } sorted most waves per session first.
+function _boardWaveRows(sessions) {
+  const m = {};
+  sessions.forEach(s => {
+    const b = (s.board || '').trim(), mid = waveBucketMid(s.waves);
+    if (!b || mid == null) return;
+    const r = (m[b] = m[b] || { key: b, n: 0, sum: 0, total: 0, approx: false });
+    r.n++; r.sum += mid; r.total += waveBucketToNum(s.waves);
+    if (typeof s.waves === 'string' && /[+-]/.test(s.waves)) r.approx = true;
+  });
+  return Object.values(m)
+    .map(r => ({ key: r.key, n: r.n, avg: r.sum / r.n, total: r.total, approx: r.approx }))
+    .sort((a, b) => b.avg - a.avg || b.n - a.n);
 }
 
 // Human duration: minutes → "2h 15m" / "45m" / "3h".
