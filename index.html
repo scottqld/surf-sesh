@@ -1490,7 +1490,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '21.7';
+const APP_VERSION = '21.8';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -8381,11 +8381,43 @@ const LIVE_CAM_LINKS = {
   ],
 };
 
+// Liveness cache for the inline cam streams (slug -> {ok, at}). A stream that
+// 404s (Swellnet not publishing it) or is unreachable is treated as offline so
+// we don't offer a dead ▶ CAM button — the external page links still show.
+const _camAlive = {};
+const CAM_ALIVE_TTL = 120000; // 2 min; re-checks after that so cams reappear when back
+function _camKnownDown(slug) {
+  const e = _camAlive[slug];
+  return !!(e && (Date.now() - e.at < CAM_ALIVE_TTL) && !e.ok);
+}
+// Probe the stream's playlist (async). Fresh result → no-op. Otherwise fetch it;
+// a non-OK status or a thrown error marks it offline. Re-renders the cam button
+// for this break once the verdict lands, so a dead ▶ CAM drops out on its own.
+function _probeCamAlive(slug, breakIndex) {
+  if (!slug || !CAM_PROXY_BASE) return;
+  const e = _camAlive[slug];
+  if (e && Date.now() - e.at < CAM_ALIVE_TTL) return; // already fresh
+  fetch(`${CAM_PROXY_BASE}/surfcam/${slug}/playlist.m3u8`, { method: 'GET', cache: 'no-store' })
+    .then(r => { _camAlive[slug] = { ok: r.ok, at: Date.now() }; })
+    .catch(() => { _camAlive[slug] = { ok: false, at: Date.now() }; })
+    .finally(() => {
+      if (typeof currentBreak !== 'undefined' && currentBreak === breakIndex) {
+        try { showLiveCamButton(breakIndex); } catch (_) {}
+      }
+    });
+}
+
 function showLiveCamButton(breakIndex) {
   const btn = document.getElementById('liveCamBtn');
   if (!btn) return;
   const breakName = BREAKS[breakIndex]?.name;
-  const slug  = CAM_PROXY_BASE ? BREAK_CAM_STREAMS[breakName] : null; // inline cam only when a proxy base is set
+  let slug  = CAM_PROXY_BASE ? BREAK_CAM_STREAMS[breakName] : null; // inline cam only when a proxy base is set
+  if (slug) {
+    // Drop the inline stream action when we've confirmed it's offline; otherwise
+    // verify in the background (re-renders if it turns out to be down).
+    if (_camKnownDown(slug)) slug = null;
+    else _probeCamAlive(slug, breakIndex);
+  }
   const links = LIVE_CAM_LINKS[breakName] || [];
   if (!slug && !links.length) { btn.style.display = 'none'; return; }
   btn.style.display = '';
