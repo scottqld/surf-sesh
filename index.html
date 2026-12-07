@@ -1490,7 +1490,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '21.5';
+const APP_VERSION = '21.6';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -1728,7 +1728,8 @@ function selectForecastTab(tabIdx) {
   const omDir     = forecast._swellDirByDay?.[realDayIdx]    ?? null;
   const swellStr  = fmtSwell(day.swell, omHeight, omDir, period);
   const swellDir  = omDir ?? extractDir(shortDir(day.swell || ''));
-  const windDir   = resolveWindDir(day.winds, realDayIdx);
+  const omWind    = omDaytimeWindSummary(realDayIdx);
+  const windDir   = (omWind && omWind.dir) || resolveWindDir(day.winds, realDayIdx);
   const windSpeed = extractWindSpeed(day.winds || '');
   const b  = BREAKS[currentBreak];
   const fc = { forecasts: [day], ...dayScoreAux(forecast, realDayIdx) };
@@ -1805,7 +1806,10 @@ function selectForecastTab(tabIdx) {
       tidesStr,
       swellStr,
       swellDir,
-      windStr:     `${windDisplayStr(day.winds, realDayIdx) || '—'}${windSpeed ? ' · ' + windSpeed : ''}`,
+      windStr:     omWind
+        ? `${omWind.dirStr}${omWind.speedStr ? ' · ' + omWind.speedStr : ''}`
+        : `${windDisplayStr(day.winds, realDayIdx) || '—'}${windSpeed ? ' · ' + windSpeed : ''}`,
+      windDetail:  omWind ? (shortDir(day.winds || '') || '') : '',
       windDir,
       weather:     day.weather,
       sst,
@@ -2180,6 +2184,7 @@ function buildForecastPanelBlock(day, opts = {}) {
     swellStr   = '—',
     swellDir   = null,
     windStr    = '—',
+    windDetail = '',
     windDir    = null,
     weather    = '—',
     sst        = null,
@@ -2220,6 +2225,7 @@ function buildForecastPanelBlock(day, opts = {}) {
         <div style="padding:10px 12px;">
           <div class="condition-label">Wind</div>
           <div class="condition-value highlight" style="display:flex;align-items:center;gap:6px;white-space:nowrap;">${dirArrow(windDir, 24, 'var(--accent)')}<span>${windStr.replace(/km\/h/g, '<small style="font-size:0.5em;">km/h</small>')}</span></div>
+          ${windDetail ? `<div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);margin-top:4px;line-height:1.35;white-space:normal;"><span style="font-size:8px;letter-spacing:0.5px;text-transform:uppercase;opacity:0.8;">BOM</span> ${windDetail.replace(/km\/h/g, '<small style="font-size:0.75em;">km/h</small>')}</div>` : ''}
         </div>
         ${SHOW_WEATHER ? `<div style="padding:10px 12px;border-top:1px solid var(--border);grid-column:1/-1;">
           <div class="condition-label">Weather</div>
@@ -4841,6 +4847,37 @@ function omWindDirForDay(dayOffset, hour = 8) {
   if (i < 0) return null;
   const deg = _windOutlook.wind_direction_10m?.[i];
   return (deg != null) ? degToCompass(deg) : null;
+}
+
+// Daytime wind summary from the SAME Open-Meteo hourly the "THROUGH THE DAY" row
+// uses (hours 6–18), so the forecast day header can never contradict that row
+// (the old header read the raw BOM text, which leads with the overnight wind and
+// so advertised directions the daytime row never shows). Returns a direction
+// summary (earliest→latest daytime dir, or a single dir when steady), a speed
+// range in km/h, and a representative midday direction for the header arrow.
+// null when the outlook isn't loaded or has no data for the day → BOM fallback.
+function omDaytimeWindSummary(dayOffset) {
+  if (!_windOutlook || !_windOutlook.time || !_windOutlook.wind_direction_10m) return null;
+  const dayStr = getBrisbaneDateStr(dayOffset);
+  const hours = [6, 8, 10, 12, 14, 16, 18];   // matches intradayTimelineHTML slots
+  const pts = [];
+  for (const h of hours) {
+    const i = _windOutlook.time.indexOf(`${dayStr}T${String(h).padStart(2, '0')}:00`);
+    if (i < 0) continue;
+    const deg = _windOutlook.wind_direction_10m[i];
+    if (deg == null) continue;
+    const spd = _windOutlook.wind_speed_10m?.[i];
+    pts.push({ h, dir: degToCompass(deg), spd: spd != null ? Math.round(spd) : null });
+  }
+  if (!pts.length) return null;
+  const first = pts[0].dir, last = pts[pts.length - 1].dir;
+  const dirStr = first === last ? first : `${first}→${last}`;
+  const spds = pts.map(p => p.spd).filter(s => s != null);
+  const lo = spds.length ? Math.min(...spds) : null;
+  const hi = spds.length ? Math.max(...spds) : null;
+  const speedStr = lo == null ? '' : (lo === hi ? `${lo} km/h` : `${lo}–${hi} km/h`);
+  const mid = pts.find(p => p.h === 12) || pts[Math.floor(pts.length / 2)];
+  return { dirStr, speedStr, dir: mid.dir };
 }
 
 // Wind direction for a forecast day: BOM's own direction when it has one,
