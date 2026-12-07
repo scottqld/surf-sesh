@@ -1490,7 +1490,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '21.6';
+const APP_VERSION = '21.7';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -1768,6 +1768,12 @@ function selectForecastTab(tabIdx) {
   // "YOUR READ" — tide fit, size sweet spot, rare-window flag, board pick,
   // drawn from your own logs at this break. Silent until it has data to speak.
   const readBlock = _forecastReadHTML(realDayIdx, b);
+  // Hourly wind/surf strip for this day. On FUTURE days this is the sole wind
+  // source — the summary Wind cell (Open-Meteo headline + BOM worded line) is
+  // dropped so there's one consistent, hour-by-hour read instead of two that can
+  // disagree. Today keeps its summary (it also carries the live NOW wind).
+  const intradayHtml = intradayTimelineHTML(realDayIdx);
+  const hideWindCell = realDayIdx !== 0 && intradayHtml !== '';
 
   // NOW tab in day mode: the live conditions card carries swell/wind/surf/score,
   // so the panel only adds what the card doesn't have — weather, day tides, windows.
@@ -1818,7 +1824,8 @@ function selectForecastTab(tabIdx) {
       sublabel:    sublabelStr !== labelStr ? sublabelStr : '',
       hideDayLabel: true,  // the day tab above already names the day
       extraPanels,
-      intradayHtml: intradayTimelineHTML(realDayIdx),
+      intradayHtml,
+      hideWindCell,
     });
   }
 
@@ -2192,6 +2199,7 @@ function buildForecastPanelBlock(day, opts = {}) {
     label      = '',
     sublabel   = '',
     extraPanels = '',
+    hideWindCell = false,   // future days: wind lives only in the Through-the-day strip
   } = opts;
   const sideMargin = opts.sideMargin ?? '20px';
   // Compact inline score row, matching the live conditions card header
@@ -2217,16 +2225,16 @@ function buildForecastPanelBlock(day, opts = {}) {
         ${sst ? `<span style="margin-left:auto;font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);">${sst} water</span>` : ''}
       </div>
       <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);">
-        <div style="padding:10px 12px;border-right:1px solid var(--border);">
+        <div style="padding:10px 12px;${hideWindCell ? 'grid-column:1/-1;' : 'border-right:1px solid var(--border);'}">
           <div class="condition-label">Surf</div>
           <div class="condition-value highlight" id="${surfId}"><span style="color:var(--muted);">—</span></div>
           <div style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);margin-top:3px;display:flex;align-items:center;gap:4px;"><span style="font-size:8px;letter-spacing:0.5px;text-transform:uppercase;">Swell</span>${dirArrow(swellDir, 14, 'var(--accent)')}<span>${swellStr}</span></div>
         </div>
-        <div style="padding:10px 12px;">
+        ${hideWindCell ? '' : `<div style="padding:10px 12px;">
           <div class="condition-label">Wind</div>
           <div class="condition-value highlight" style="display:flex;align-items:center;gap:6px;white-space:nowrap;">${dirArrow(windDir, 24, 'var(--accent)')}<span>${windStr.replace(/km\/h/g, '<small style="font-size:0.5em;">km/h</small>')}</span></div>
           ${windDetail ? `<div style="font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);margin-top:4px;line-height:1.35;white-space:normal;"><span style="font-size:8px;letter-spacing:0.5px;text-transform:uppercase;opacity:0.8;">BOM</span> ${windDetail.replace(/km\/h/g, '<small style="font-size:0.75em;">km/h</small>')}</div>` : ''}
-        </div>
+        </div>`}
         ${SHOW_WEATHER ? `<div style="padding:10px 12px;border-top:1px solid var(--border);grid-column:1/-1;">
           <div class="condition-label">Weather</div>
           <div class="condition-value">${weather || '—'}${sstHtml}</div>
