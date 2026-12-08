@@ -1490,7 +1490,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '21.8';
+const APP_VERSION = '21.9';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -1882,13 +1882,13 @@ function updateChipScoresForDay(realDayIdx, day, forecast) {
     return s;
   });
 
-  // On today keep the nuanced "best right now" pick (_bestPick, set by
+  // On today keep the nuanced "best of what's left today" pick (_bestPick, set by
   // updateBreakIndicators — it weighs advanced/capped breaks); future days use a
   // plain highest-score pick. Only star it when it's actually worth a look.
   const starIdx = liveToday
     ? ((_bestPick && _bestPick.score > 4) ? _bestPick.idx : -1)
     : (bestScore > 4 ? bestIdx : -1);
-  const bestTitle = liveToday ? 'Best right now' : 'Best this day';
+  const bestTitle = liveToday ? 'Best of the rest of today' : 'Best this day';
 
   BREAKS.forEach((_, i) => {
     const score = scores[i];
@@ -2071,18 +2071,20 @@ function dayPeakScore(realDayIdx, b) {
 /**
  * Canonical score shown for a break on a given day, used by the day-panel badge,
  * the break chips and the forecast cards so every per-break number agrees with
- * the THROUGH THE DAY row. Today in surfable hours → the live "now" score (= the
- * NOW cell); any other day (or today outside active hours) → the day's peak slot.
- * Falls back to the BOM-text day score before the hourly outlook has loaded.
+ * the THROUGH THE DAY row. Every day → the day's peak slot. For today that peak
+ * only looks at the NOW slot and the slots still ahead (daySlotScores drops the
+ * ones already passed), so a good early session that's gone can't inflate it.
+ * Once today's slots are all spent (evening) it falls back to the live "now"
+ * score. Falls back to the BOM-text day score before the hourly outlook loads.
  */
 function dayBreakScore(realDayIdx, b, bomFc) {
   if (!b) return null;
+  const peak = dayPeakScore(realDayIdx, b);
+  if (peak != null) return peak;
   if (realDayIdx === 0) {
     const live = liveBreakScore(b);
     if (live != null) return live;
   }
-  const peak = dayPeakScore(realDayIdx, b);
-  if (peak != null) return peak;
   return bomFc ? scoreBreak(b, bomFc) : (cachedData ? scoreBreak(b, cachedData.forecast) : null);
 }
 
@@ -2135,7 +2137,12 @@ function computeBestWindow(realDayIdx, b, hourScores) {
  * earliest hour.
  */
 function peakHourInWindow(realDayIdx, b) {
-  const hourScores = dayHourScores(realDayIdx, b);
+  let hourScores = dayHourScores(realDayIdx, b);
+  // Today: only the current hour onward — never point at a time that's passed.
+  if (realDayIdx === 0) {
+    const nowHr = getBrisbaneHour();
+    hourScores = hourScores.filter(h => h.hr >= nowHr);
+  }
   if (!hourScores.length) return null;
   const w = computeBestWindow(realDayIdx, b, hourScores);
   const pool = w ? hourScores.filter(h => h.hr >= w.start && h.hr < w.end) : hourScores;
@@ -2143,24 +2150,34 @@ function peakHourInWindow(realDayIdx, b) {
 }
 
 /**
- * BEST WINDOW line for a day panel header. For today it is time-aware:
- * highlights when we're inside the window, and greys it out once passed
- * (suggesting tomorrow's window instead).
+ * BEST WINDOW line for a day panel header. For today it only considers the
+ * hours still ahead (remainingWindowToday): highlights when we're inside that
+ * window, and once today's daylight is spent points at tomorrow's window.
  */
 function bestWindowLineHTML(realDayIdx) {
   const b = BREAKS[currentBreak];
-  const w = computeBestWindow(realDayIdx, b);
-  if (!w) return '';
   const fmt = h => h === 12 ? '12pm' : h > 12 ? (h - 12) + 'pm' : h + 'am';
+  let w;
+  if (realDayIdx === 0) {
+    const rw = remainingWindowToday(b);
+    if (rw && rw.done) {
+      const tmw = computeBestWindow(1, b);
+      if (!tmw) return '';
+      return `<div style="padding:0 16px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+    <span style="font-family:'DM Mono',monospace;font-size:9px;letter-spacing:1.5px;color:var(--muted);">BEST WINDOW</span>
+    <span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">today's done · tomorrow ${fmt(tmw.start)}–${fmt(tmw.end)}</span>
+  </div>`;
+    }
+    w = rw;
+  } else {
+    w = computeBestWindow(realDayIdx, b);
+  }
+  if (!w) return '';
   let valueHtml = `<span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--accent);">${fmt(w.start)}–${fmt(w.end)}</span>`;
   if (realDayIdx === 0) {
     const nowHr = getBrisbaneHour();
     if (nowHr >= w.start && nowHr < w.end) {
       valueHtml = `<span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--high);">${fmt(w.start)}–${fmt(w.end)} · in the window now</span>`;
-    } else if (nowHr >= w.end) {
-      const tmw = computeBestWindow(1, b);
-      valueHtml = `<span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);text-decoration:line-through;">${fmt(w.start)}–${fmt(w.end)}</span>
-        <span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);">passed${tmw ? ` · tomorrow ${fmt(tmw.start)}–${fmt(tmw.end)}` : ''}</span>`;
     }
   }
   return `<div style="padding:0 16px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -2455,11 +2472,13 @@ function setBreak(index, fromUser = false) {
     if (sv) { sv.style.color = c; sv.innerHTML = `${score}<span style="font-size:13px;color:var(--muted);">/10</span>`; }
     if (sl) { sl.style.color = c; sl.textContent = lbl; }
 
-    // Rating next to the break name
+    // Rating next to the break name — today's best still-to-come score, same as
+    // the chip (updateChipScoresForDay repaints it with the peak-time tag).
     const nameScore = document.getElementById('breakNameScore');
+    const hdrScore = dayBreakScore(0, b, cachedData.forecast) ?? score;
     if (nameScore) {
-      nameScore.style.color = c;
-      nameScore.innerHTML = `${score}<small>${scoreLabel(score, true)}</small>`;
+      nameScore.style.color = scoreColor(hdrScore);
+      nameScore.innerHTML = `${hdrScore}<small>${scoreLabel(hdrScore, true)}</small>`;
       nameScore.style.display = 'inline-flex';
     }
     // Photo score badge retired in favour of the name-bar rating
@@ -2467,7 +2486,7 @@ function setBreak(index, fromUser = false) {
     if (badge) badge.style.display = 'none';
     // Today forecast panel score badge — the day rating (peak of the row; live
     // "now" in surfable hours), matching the panel path and the row.
-    const todayScore = dayBreakScore(0, b, cachedData.forecast);
+    const todayScore = hdrScore;
     const todayFcScore = document.getElementById('todayFcScore');
     const todayFcScoreNum = document.getElementById('todayFcScoreNum');
     const todayFcScoreLbl = document.getElementById('todayFcScoreLbl');
@@ -3173,7 +3192,7 @@ function openScoreExplain() {
       <span style="font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--muted);">/10</span>
       <span style="font-family:'DM Mono',monospace;font-size:13px;color:${c};letter-spacing:1.5px;">${scoreLabel(ex.score, true)}</span>
     </div>
-    <div style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:1px;margin-bottom:20px;text-transform:uppercase;">${ex.breakName}</div>
+    <div style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:1px;margin-bottom:20px;text-transform:uppercase;">${ex.breakName} · right now</div>
     <div style="display:flex;flex-direction:column;gap:10px;">`;
 
   for (const f of ex.factors) {
@@ -3414,8 +3433,9 @@ function updateBreakIndicators(forecast) {
   const cont = document.getElementById('breakChips');
   if (cont && cont.children.length !== BREAKS.length) renderBreakChips();
 
-  // Score each break the same way the visible panel does (live score) so the pick matches the UI.
-  const scoreNow = b => liveBreakScore(b);
+  // Score each break the same way the chips do (best of now + rest of today,
+  // passed slots ignored) so the pick matches the UI.
+  const scoreNow = b => dayBreakScore(0, b);
 
   let bestScore = -1, bestBreak = null;
   BREAKS.forEach((b, i) => {
@@ -3747,7 +3767,7 @@ function renderBreakChips() {
   if (!cont) return;
   cont.innerHTML = BREAKS.map((b, i) =>
     `<button class="break-chip${i === currentBreak ? ' active' : ''}" id="btn${i}" onclick="setBreak(${i}, true)">
-      <span class="break-chip-star" id="chipStar${i}" style="display:none;" title="Best right now">★</span>
+      <span class="break-chip-star" id="chipStar${i}" style="display:none;" title="Best today">★</span>
       <span class="break-chip-name">${breakBtnLabel(b)}</span>
       <span class="break-chip-score" id="chipScore${i}" style="color:var(--muted);">–</span>
     </button>`
