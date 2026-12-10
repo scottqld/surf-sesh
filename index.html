@@ -859,7 +859,7 @@
   }
   .intraday-scroll::-webkit-scrollbar { display: none; }
   .intraday-slot {
-    flex: 0 0 auto; min-width: 50px; text-align: center;
+    flex: 0 0 auto; min-width: 58px; text-align: center;
     background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
     padding: 5px 4px; display: flex; flex-direction: column; align-items: center; gap: 1px;
   }
@@ -875,6 +875,7 @@
   .intraday-gust { font-size: 8px; font-weight: 400; opacity: 0.75; }
   .intraday-surf { font-family: 'Bebas Neue', sans-serif; font-size: 15px; color: var(--accent); line-height: 1; }
   .intraday-per { font-family: 'DM Mono', monospace; font-size: 9px; line-height: 1; }
+  .intraday-wq { font-family: 'DM Mono', monospace; font-size: 8px; line-height: 1.1; letter-spacing: 0.2px; text-transform: lowercase; }
 
   /* WIND TREND (planner) */
   .wind-trend-sub { font-family: 'DM Mono', monospace; font-size: 8px; color: var(--muted); padding: 0 20px 6px; }
@@ -1491,7 +1492,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '22.1';
+const APP_VERSION = '22.2';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -3629,9 +3630,26 @@ function windQualityColor(b, dir) {
   return 'var(--muted)';
 }
 function fmtHourShort(hr) {
-  const ampm = hr < 12 ? 'a' : 'p';
+  const ampm = hr < 12 ? 'am' : 'pm';
   const h12 = hr % 12 || 12;
   return `${h12}${ampm}`;
+}
+// Plain-language wind quality for a break/direction. Explicitly-rated directions
+// (ideal/acceptable/avoid) map straight to offshore/cross/onshore and the slot
+// colours them green/accent/red via windQualityColor. Directions the break config
+// doesn't list fall back to the nearest anchor (closest ideal vs closest avoid) so
+// every slot still reads in plain words — those show muted, since they're a guess.
+function windQualityWord(b, dir) {
+  if (!dir || !b) return '';
+  if (b.ideal?.windDirs?.includes(dir))      return 'offshore';
+  if (b.acceptable?.windDirs?.includes(dir)) return 'cross';
+  if (b.avoid?.windDirs?.includes(dir))      return 'onshore';
+  const nearest = list => (list && list.length) ? Math.min(...list.map(w => dirDistance(dir, w))) : 99;
+  const di = nearest(b.ideal?.windDirs), da = nearest(b.avoid?.windDirs);
+  if (di === 99 && da === 99) return '';
+  if (di + 1 < da) return 'offshore';   // clearly closer to the offshore band
+  if (da + 1 < di) return 'onshore';    // clearly closer to the onshore band
+  return 'cross';                       // sits between them
 }
 
 // Interpolated tide (Brisbane wall-clock) at a given day/hour, for per-slot
@@ -3716,20 +3734,27 @@ function intradayTimelineHTML(realDayIdx) {
       : per >= 8  ? 'rgba(255,200,60,0.95)'
       : 'rgba(255,110,110,0.95)';
     const perHtml = `<div class="intraday-per" style="color:${perCol};">${per != null ? Math.round(per) + 's' : '—'}</div>`;
+    // Wind, spelled out: direction (with arrow), a plain offshore/cross/onshore
+    // word so the colour isn't the only cue, then speed with its km/h unit.
+    const wq = windQualityWord(b, wDir);
+    const kmhHtml = wKmh != null
+      ? `${wKmh}<small style="font-size:0.58em;font-weight:400;"> km/h</small>${gustHtml ? ' ' + gustHtml : ''}`
+      : '';
     return `<div class="intraday-slot${isNowSlot ? ' intraday-slot-now' : ''}${isPast ? ' intraday-slot-past' : ''}">
       <div class="intraday-time">${isNowSlot ? 'NOW' : fmtHourShort(hr)}</div>
       ${scoreHtml}
       <div class="intraday-surf">${surfFt != null ? surfFt + '<small style="font-size:0.6em;">ft</small>' : '—'}</div>
       ${perHtml}
       <div class="intraday-line" style="color:${color};">${dirArrow(wDir, 16, color) || '·'}<span>${wDir || '—'}</span></div>
-      <div class="intraday-kmh" style="color:${strengthCol};">${wKmh != null ? wKmh : ''}${gustHtml}</div>
+      ${wq ? `<div class="intraday-wq" style="color:${color};">${wq}</div>` : ''}
+      <div class="intraday-kmh" style="color:${strengthCol};">${kmhHtml}</div>
     </div>`;
   }).join('');
   if (!any) return '';
   return `<div class="intraday-wrap">
     <div class="intraday-head">
       <span class="intraday-label">THROUGH THE DAY</span>
-      <span class="intraday-legend">ft surf · <span style="color:var(--high);">Ns</span> period · ↑ <span style="color:var(--high);">offshore</span>/<span style="color:rgba(255,110,110,0.95);">onshore</span> · km/h shaded · g gust</span>
+      <span class="intraday-legend">ft surf · <span style="color:var(--high);">Ns</span> period · wind: dir + <span style="color:var(--high);">offshore</span>/cross/<span style="color:rgba(255,110,110,0.95);">onshore</span> + speed (g = gust)</span>
     </div>
     <div class="intraday-scroll">${cells}</div>
   </div>`;
