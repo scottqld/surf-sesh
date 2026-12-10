@@ -1492,7 +1492,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '22.3';
+const APP_VERSION = '22.4';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -6342,9 +6342,28 @@ function captureConditions(b) {
   const period     = fc?._period ?? extractPeriod(today.swell || '');
   const obs = cachedData?.wind;
   const wp  = today.windParsed;
-  const windDir  = (obs && !obs.error && obs.wind_dir) ? obs.wind_dir : (wp?.dir || extractDir(shortDir(today.winds || '')));
-  const windKmh  = (obs && !obs.error && obs.wind_kmh != null) ? obs.wind_kmh : (wp?.kmh ?? null);
-  const windGust = (obs && !obs.error && obs.gust_kmh != null) ? obs.gust_kmh : null;
+  // Wind is read from the COASTAL model (Open-Meteo _windOutlook) at the current
+  // hour — the same source the score and the THROUGH THE DAY timeline use. The
+  // inland Tewantin AWS (cachedData.wind) is deliberately NOT used as the logged
+  // wind: in light or early-morning conditions it channels down the river valley
+  // and reads very differently from the surf coast, which was recording misleading
+  // directions (e.g. a coastal NNW logged as a near-calm NNE). The raw station
+  // observation is still kept under `obsWind` for reference.
+  let windDir = null, windKmh = null, windGust = null;
+  const wo = _windOutlook;
+  if (wo && wo.time) {
+    const tStr = `${getBrisbaneDateStr(0)}T${String(getBrisbaneHour()).padStart(2, '0')}:00`;
+    const wi = wo.time.indexOf(tStr);
+    if (wi >= 0) {
+      if (wo.wind_direction_10m?.[wi] != null) windDir  = degToCompass(wo.wind_direction_10m[wi]);
+      if (wo.wind_speed_10m?.[wi] != null)     windKmh  = Math.round(wo.wind_speed_10m[wi]);
+      if (wo.wind_gusts_10m?.[wi] != null)     windGust = Math.round(wo.wind_gusts_10m[wi]);
+    }
+  }
+  if (!windDir) { windDir = wp?.dir || extractDir(shortDir(today.winds || '')); windKmh = windKmh ?? (wp?.kmh ?? null); }
+  const obsWind = (obs && !obs.error && obs.wind_dir)
+    ? { dir: obs.wind_dir, kmh: obs.wind_kmh ?? null, gust: obs.gust_kmh ?? null, station: obs.station || null }
+    : null;
   const tide = getCurrentTide(cachedData?.tides?.[currentStation]);
   const waterTemp = cachedData?.buoy?.SST ?? null;
   const surfM = (swellHeight != null) ? estimateSurfHeight(swellHeight, b.exposure, swellDir, b, period) : null;
@@ -6353,10 +6372,12 @@ function captureConditions(b) {
   const swellStr = [swellDir, swellHeight != null ? swellHeight.toFixed(1) + 'm' : null, period != null ? Math.round(period) + 's' : null].filter(Boolean).join(' ');
   const tideSnap = tide ? { current: +tide.current.toFixed(2), rising: tide.rising, next: tide.next?.type, nextTime: tide.next?.time, prev: tide.prev?.type, prevTime: tide.prev?.time } : null;
   // The EXACT inputs scoreBreak consumed for the live rating (current THROUGH THE
-  // DAY slot + live wind), frozen verbatim so the forecast score can be
+  // DAY slot, coastal model wind), frozen verbatim so the forecast score can be
   // recalculated for this log any time the scoring model is tweaked. Prefer the
   // hourly now-slot forecast; fall back to the BOM day text before it has loaded.
-  const slotFc = hourlyForecastFor(0, nowSlotHour(), b, true);
+  // liveWind=false so the frozen wind matches the coastal model logged above, not
+  // the inland Tewantin AWS.
+  const slotFc = hourlyForecastFor(0, nowSlotHour(), b, false);
   const score = slotFc
     ? { swell: slotFc.forecasts[0].swell, winds: slotFc.forecasts[0].winds,
         swellDir: slotFc._swellDir ?? null, period: slotFc._period ?? null,
@@ -6368,6 +6389,7 @@ function captureConditions(b) {
     wind: windStr, swell: swellStr,
     swellDir, swellHeight, period,
     windDir, windKmh, windGust,
+    obsWind,
     tide: tideSnap,
     waterTemp, surfFt,
     weather: today.weather || '',
