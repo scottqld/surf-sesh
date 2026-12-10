@@ -874,6 +874,7 @@
   .intraday-kmh { font-family: 'DM Mono', monospace; font-size: 10px; font-weight: 600; color: var(--muted); line-height: 1; }
   .intraday-gust { font-size: 8px; font-weight: 400; opacity: 0.75; }
   .intraday-surf { font-family: 'Bebas Neue', sans-serif; font-size: 15px; color: var(--accent); line-height: 1; }
+  .intraday-per { font-family: 'DM Mono', monospace; font-size: 9px; line-height: 1; }
 
   /* WIND TREND (planner) */
   .wind-trend-sub { font-family: 'DM Mono', monospace; font-size: 8px; color: var(--muted); padding: 0 20px 6px; }
@@ -1490,7 +1491,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '22.0';
+const APP_VERSION = '22.1';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -3708,10 +3709,18 @@ function intradayTimelineHTML(realDayIdx) {
     const scoreHtml = score != null
       ? `<div class="intraday-score" style="color:${scoreColor(score)};">${score}</div>`
       : `<div class="intraday-score" style="color:var(--muted);">–</div>`;
+    // Swell period per slot — same colour steps as the swell chart legend
+    // (≥12s groundswell green, 8–11s amber, <8s windswell red).
+    const perCol = per == null ? 'var(--muted)'
+      : per >= 12 ? 'var(--high)'
+      : per >= 8  ? 'rgba(255,200,60,0.95)'
+      : 'rgba(255,110,110,0.95)';
+    const perHtml = `<div class="intraday-per" style="color:${perCol};">${per != null ? Math.round(per) + 's' : '—'}</div>`;
     return `<div class="intraday-slot${isNowSlot ? ' intraday-slot-now' : ''}${isPast ? ' intraday-slot-past' : ''}">
       <div class="intraday-time">${isNowSlot ? 'NOW' : fmtHourShort(hr)}</div>
       ${scoreHtml}
       <div class="intraday-surf">${surfFt != null ? surfFt + '<small style="font-size:0.6em;">ft</small>' : '—'}</div>
+      ${perHtml}
       <div class="intraday-line" style="color:${color};">${dirArrow(wDir, 16, color) || '·'}<span>${wDir || '—'}</span></div>
       <div class="intraday-kmh" style="color:${strengthCol};">${wKmh != null ? wKmh : ''}${gustHtml}</div>
     </div>`;
@@ -3720,7 +3729,7 @@ function intradayTimelineHTML(realDayIdx) {
   return `<div class="intraday-wrap">
     <div class="intraday-head">
       <span class="intraday-label">THROUGH THE DAY</span>
-      <span class="intraday-legend">↑ <span style="color:var(--high);">offshore</span>/<span style="color:rgba(255,110,110,0.95);">onshore</span> · km/h shaded by strength · g gust</span>
+      <span class="intraday-legend">ft surf · <span style="color:var(--high);">Ns</span> period · ↑ <span style="color:var(--high);">offshore</span>/<span style="color:rgba(255,110,110,0.95);">onshore</span> · km/h shaded · g gust</span>
     </div>
     <div class="intraday-scroll">${cells}</div>
   </div>`;
