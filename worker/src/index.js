@@ -133,7 +133,7 @@ function scoreBreak(br, fc, offset = 0) {
   const period   = fc._period ?? null;
   const tide     = fc._tide   ?? null;
   let windKts  = extractWindSpeedKts(cur.winds||'');
-  // Prefer the live Tewantin observation over BOM's all-day forecast text
+  // Prefer the live coastal AWS observation over BOM's all-day forecast text
   // (mirrors index.html scoreBreak isCurrent behaviour — keep in sync)
   if (fc._obsWindDir) {
     windDir = fc._obsWindDir;
@@ -277,7 +277,7 @@ function enrichForecast(allData) {
     if (buoy.Direction >= 0) fc._swellDir = degToCompass(buoy.Direction);
   }
 
-  // Live observed wind (Tewantin AWS) — used by scoreBreak instead of BOM text
+  // Live observed wind (coastal AWS: Sunshine Coast Airport) — used by scoreBreak instead of BOM text
   const obs = allData.wind;
   if (obs && !obs.error && obs.wind_dir) {
     fc._obsWindDir = obs.wind_dir;
@@ -878,8 +878,12 @@ const OPEN_METEO_URL = 'https://marine-api.open-meteo.com/v1/marine' +
   '&forecast_days=7&timezone=Australia%2FBrisbane';
 
 const QLD_WAVE_URL = 'https://apps.des.qld.gov.au/data-sets/waves/wave-7dayopdata.csv';
-// Tewantin AWS — closest BOM automatic weather station to Noosa, updates every 10 min
-const BOM_OBS_URL = 'https://www.bom.gov.au/fwo/IDQ60801/IDQ60801.94570.json';
+// Sunshine Coast Airport AWS (Marcoola) — coastal, beach-level (3 m), same longitude
+// as Noosa ~23 km south; updates every 10 min. Chosen over the closer Tewantin AWS
+// (94570), which sits inland up the river and channels valley winds that misread the
+// surf coast in light/early conditions, and over Double Island Point (94584), whose
+// 95 m headland siting roughly doubles the wind speed.
+const BOM_OBS_URL = 'https://www.bom.gov.au/fwo/IDQ60801/IDQ60801.94569.json';
 
 const BOM_URL = 'https://www.bom.gov.au/qld/forecasts/sunshine-coast-waters.shtml';
 const MSQ_NOOSA_URL = 'https://www.data.qld.gov.au/dataset/noosa-head-tide-gauge-predicted-high-low-data/resource/1977d083-3119-41aa-8758-3980f3eb8a3f/download/q048003a_noosa-head-storm-surge_2026_hilo.csv';
