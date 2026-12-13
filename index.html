@@ -1492,7 +1492,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '22.4';
+const APP_VERSION = '22.5';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -8543,6 +8543,37 @@ function loadHlsLib() {
   return _hlsScriptPromise;
 }
 
+// Current wind for a break, shown in the cam overlay. Direction/speed is the live
+// coastal observation (model current-hour as fallback); the offshore/cross/onshore
+// word + colour are per-break, so each cam reads the wind in that break's terms.
+function _camWindLine(b) {
+  if (!b) return '';
+  let dir = null, kmh = null, gust = null;
+  const obs = cachedData?.wind;
+  if (obs && !obs.error && obs.wind_dir) {
+    dir = obs.wind_dir;
+    kmh = obs.wind_kmh != null ? Math.round(obs.wind_kmh) : null;
+    gust = obs.gust_kmh != null ? Math.round(obs.gust_kmh) : null;
+  } else {
+    const wo = _windOutlook;
+    if (wo && wo.time) {
+      const i = wo.time.indexOf(`${getBrisbaneDateStr(0)}T${String(getBrisbaneHour()).padStart(2, '0')}:00`);
+      if (i >= 0) {
+        if (wo.wind_direction_10m?.[i] != null) dir = degToCompass(wo.wind_direction_10m[i]);
+        if (wo.wind_speed_10m?.[i] != null)     kmh = Math.round(wo.wind_speed_10m[i]);
+        if (wo.wind_gusts_10m?.[i] != null)      gust = Math.round(wo.wind_gusts_10m[i]);
+      }
+    }
+  }
+  if (!dir) return '';
+  const col = windQualityColor(b, dir);
+  const word = windQualityWord(b, dir);
+  const gustStr = (gust != null && kmh != null && gust - kmh >= 5) ? ' g' + gust : '';
+  return `${dirArrow(dir, 14, col)}<span style="color:${col};">${dir}${kmh != null ? ' ' + kmh + 'km/h' : ''}${gustStr}</span>`
+    + (word ? `<span style="color:${col};opacity:0.9;">· ${word}</span>` : '')
+    + `<span style="color:#5a6b7a;">· now</span>`;
+}
+
 let _camHls = null;
 async function openCamStream(slug, title) {
   let ov = document.getElementById('camOverlay');
@@ -8552,10 +8583,11 @@ async function openCamStream(slug, title) {
     ov.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(3,5,12,0.92);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;';
     ov.innerHTML =
       '<div style="width:100%;max-width:960px;">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;color:#fff;font-family:\'DM Mono\',monospace;font-size:12px;letter-spacing:1px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;color:#fff;font-family:\'DM Mono\',monospace;font-size:12px;letter-spacing:1px;">' +
           '<span id="camOverlayTitle"></span>' +
           '<span id="camOverlayClose" style="cursor:pointer;font-size:20px;line-height:1;padding:4px 10px;">✕</span>' +
         '</div>' +
+        '<div id="camOverlayWind" style="margin-bottom:8px;min-height:16px;font-family:\'DM Mono\',monospace;font-size:11px;display:flex;align-items:center;gap:6px;"></div>' +
         '<video id="camVideo" controls autoplay muted playsinline style="width:100%;background:#000;border-radius:8px;max-height:72vh;"></video>' +
         '<div id="camOverlayMsg" style="color:#89a;font-family:\'DM Mono\',monospace;font-size:10px;margin-top:6px;min-height:12px;"></div>' +
       '</div>';
@@ -8564,6 +8596,7 @@ async function openCamStream(slug, title) {
     document.body.appendChild(ov);
   }
   ov.querySelector('#camOverlayTitle').textContent = '🌊 ' + title + ' — live';
+  ov.querySelector('#camOverlayWind').innerHTML = _camWindLine(BREAKS.find(x => x.name === title));
   const msg = ov.querySelector('#camOverlayMsg');
   msg.textContent = 'Connecting…';
   ov.style.display = 'flex';
