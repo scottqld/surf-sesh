@@ -889,6 +889,19 @@ const BOM_URL = 'https://www.bom.gov.au/qld/forecasts/sunshine-coast-waters.shtm
 const MSQ_NOOSA_URL = 'https://www.data.qld.gov.au/dataset/noosa-head-tide-gauge-predicted-high-low-data/resource/1977d083-3119-41aa-8758-3980f3eb8a3f/download/q048003a_noosa-head-storm-surge_2026_hilo.csv';
 const MSQ_MOOLOOLABA_URL = 'https://www.data.qld.gov.au/dataset/fa4f1aca-3294-444a-ae7f-2a3fbfaf29ef/resource/58920636-0eb3-419f-bc28-68e1d0b88c82/download/q011008a_mooloolaba-storm-surge_2026_hilo.csv';
 
+// Gauge coords for the Open-Meteo tide FALLBACK (used when the QLD MSQ CSV source
+// is unavailable — e.g. the data.qld.gov.au portal is down / redirects to a
+// "site down" page, which it did in Dec 2026).
+const TIDE_COORDS = {
+  noosa:      { lat: -26.39, lon: 153.09 },
+  mooloolaba: { lat: -26.68, lon: 153.12 },
+};
+// Open-Meteo's sea_level_height_msl is an anomaly about mean sea level; the QLD
+// gauge reports height above the LAT datum. Shift the fallback up by roughly the
+// Noosa MSL-above-LAT so the app's low/mid/high thresholds still read sensibly.
+// Approximate — fallback tides are flagged degraded so the app can say so.
+const TIDE_DATUM_OFFSET_M = 0.98;
+
 async function fetchWithCache(cache, cacheKey, fetchFn) {
   const cached = await cache.match(cacheKey);
   if (cached) {
@@ -954,57 +967,135 @@ async function fetchBOM() {
   return { issuedAt, synopsis, warning, forecasts, source: 'BOM', fetchedAt: new Date().toISOString() };
 }
 
+// Window helper: [today 00:00, today+7) in local terms.
+function _tideWindow() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const sevenDays = new Date(today);
+  sevenDays.setDate(today.getDate() + 7);
+  return { today, sevenDays };
+}
+
+// Parse the QLD MSQ high/low CSV. Returns [] (never guesses) when the response
+// isn't a real CSV — an HTML "site down" page, a redirect body, or a file with
+// no recognisable header. Requiring the Date/Reading header is what stops the
+// old code silently parsing an HTML error page into zero/garbage rows.
+function parseMsqTideCsv(text) {
+  const tides = [];
+  if (!text) return tides;
+  // Hard reject HTML (portal-down page, login wall, etc.)
+  if (/<!doctype html|<html[\s>]/i.test(text.slice(0, 1000))) return tides;
+
+  const lines = text.trim().split('\n');
+  let dataStartIndex = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].includes('Date') && lines[i].includes('Reading')) {
+      dataStartIndex = i + 1;
+      break;
+    }
+  }
+  if (dataStartIndex === -1) return tides; // no valid header → not a real CSV
+
+  const { today, sevenDays } = _tideWindow();
+  for (let i = dataStartIndex; i < lines.length; i++) {
+    const cols = lines[i].split(',').map(c => c.trim());
+    if (cols.length < 4) continue;
+    const dateParts = cols[0].split('/');
+    if (dateParts.length !== 3) continue;
+    const date = new Date(dateParts[2], dateParts[1] - 1, dateParts[0]);
+    if (isNaN(date.getTime()) || date < today || date >= sevenDays) continue;
+    const ind = parseInt(cols[2], 10);
+    const height = parseFloat(cols[3]);
+    if (isNaN(ind) || isNaN(height)) continue;
+    tides.push({
+      date: cols[0],
+      time: cols[1],
+      type: ind === 1 ? 'High' : 'Low',
+      height: height.toFixed(2),
+    });
+  }
+  return tides;
+}
+
+// FALLBACK tide source: derive high/low events from Open-Meteo's hourly
+// sea_level_height_msl curve (free, no key). Heights are approximate (shifted
+// toward the gauge datum); timings are good. Used only when the MSQ CSV fails.
+async function fetchTidesFallback(location, lat, lon) {
+  const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}` +
+              `&hourly=sea_level_height_msl&timezone=Australia%2FBrisbane&forecast_days=8`;
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (personal surf app)' } });
+  if (!res.ok) return [];
+  const j = await res.json();
+  const times = j?.hourly?.time;
+  const vals  = j?.hourly?.sea_level_height_msl;
+  if (!Array.isArray(times) || !Array.isArray(vals) || times.length < 3) return [];
+
+  const { today, sevenDays } = _tideWindow();
+  const tides = [];
+  // Local extrema on the hourly curve = tide turning points (high/low).
+  for (let i = 1; i < vals.length - 1; i++) {
+    const p = vals[i - 1], c = vals[i], n = vals[i + 1];
+    if (p == null || c == null || n == null) continue;
+    const isHigh = c >= p && c > n; // local max
+    const isLow  = c <= p && c < n; // local min
+    if (!isHigh && !isLow) continue;
+    const [datePart, timePart] = String(times[i]).split('T');
+    if (!datePart || !timePart) continue;
+    const [Y, M, D] = datePart.split('-').map(Number);
+    const dayDate = new Date(Y, M - 1, D);
+    if (isNaN(dayDate.getTime()) || dayDate < today || dayDate >= sevenDays) continue;
+    const height = Math.max(0, c + TIDE_DATUM_OFFSET_M);
+    tides.push({
+      date: `${String(D).padStart(2, '0')}/${String(M).padStart(2, '0')}/${Y}`,
+      time: timePart.slice(0, 5),
+      type: isHigh ? 'High' : 'Low',
+      height: height.toFixed(2),
+    });
+  }
+  return tides;
+}
+
+// Fetch tides with a clear source flag + resilient fallback. The returned object
+// always carries `source`:
+//   'qld-msq'    — official QLD MSQ predictions (normal)
+//   'open-meteo' — approximate fallback (MSQ unavailable); `degraded: true`
+//   'none'       — both failed; tides: [], `degraded: true`, `error` set
 async function fetchTides(url, location) {
+  const coords = TIDE_COORDS[location];
+  const FALLBACK_NOTE = 'Official QLD tide source unavailable — showing approximate tides.';
+
+  const tryFallback = async () => {
+    if (!coords) return null;
+    try {
+      const fb = await fetchTidesFallback(location, coords.lat, coords.lon);
+      return (fb && fb.length) ? fb : null;
+    } catch { return null; }
+  };
+
   try {
     const res = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (personal surf app)' }
+      headers: { 'User-Agent': 'Mozilla/5.0 (personal surf app)' },
+      redirect: 'follow',
     });
-    const text = await res.text();
-    const lines = text.trim().split('\n');
-    const tides = [];
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const sevenDays = new Date(today);
-    sevenDays.setDate(today.getDate() + 7);
-
-    // Find the header row containing 'Date' and 'Reading'
-    let dataStartIndex = -1;
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i].includes('Date') && lines[i].includes('Reading')) {
-        dataStartIndex = i + 1;
-        break;
-      }
+    const text = res.ok ? await res.text() : '';
+    const parsed = parseMsqTideCsv(text);
+    if (parsed.length) {
+      return { location, tides: parsed, source: 'qld-msq', degraded: false, fetchedAt: new Date().toISOString() };
     }
-    if (dataStartIndex === -1) dataStartIndex = 1; // fallback: skip first line
-
-    for (let i = dataStartIndex; i < lines.length; i++) {
-      const cols = lines[i].split(',').map(c => c.trim());
-      if (cols.length < 4) continue;
-
-      const dateParts = cols[0].split('/');
-      if (dateParts.length !== 3) continue;
-      const date = new Date(dateParts[2], dateParts[1] - 1, dateParts[0]);
-
-      if (date < today || date >= sevenDays) continue;
-
-      const time = cols[1].trim();
-      const ind = parseInt(cols[2].trim());
-      const height = parseFloat(cols[3].trim());
-
-      if (isNaN(ind) || isNaN(height)) continue;
-
-      tides.push({
-        date: cols[0].trim(),
-        time,
-        type: ind === 1 ? 'High' : 'Low',
-        height: height.toFixed(2)
-      });
+    // MSQ unusable (portal down, redirect, HTML, or empty window) — fall back.
+    const fb = await tryFallback();
+    if (fb) {
+      return { location, tides: fb, source: 'open-meteo', degraded: true, note: FALLBACK_NOTE, fetchedAt: new Date().toISOString() };
     }
-
-    return { location, tides, fetchedAt: new Date().toISOString() };
+    return { location, tides: [], source: 'none', degraded: true,
+             error: res.ok ? 'MSQ CSV unavailable or empty, and fallback failed' : `MSQ HTTP ${res.status}, and fallback failed`,
+             fetchedAt: new Date().toISOString() };
   } catch (e) {
-    return { location, tides: [], error: e.message };
+    const fb = await tryFallback();
+    if (fb) {
+      return { location, tides: fb, source: 'open-meteo', degraded: true, note: FALLBACK_NOTE, fetchedAt: new Date().toISOString() };
+    }
+    return { location, tides: [], source: 'none', degraded: true, error: e.message, fetchedAt: new Date().toISOString() };
   }
 }
 async function fetchWindObs() {

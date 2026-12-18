@@ -1492,7 +1492,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '22.5';
+const APP_VERSION = '22.6';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -2180,6 +2180,14 @@ function bestWindowLineHTML(realDayIdx) {
     const nowHr = getBrisbaneHour();
     if (nowHr >= w.start && nowHr < w.end) {
       valueHtml = `<span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--high);">${fmt(w.start)}–${fmt(w.end)} · in the window now</span>`;
+    } else {
+      // Outside the window now — when today peaks notably better than right now,
+      // spell it out so a low "now" rating next to a "best break" pick reads clearly.
+      const nowS = liveBreakScore(b);
+      const peakS = dayPeakScore(0, b);
+      if (peakS != null && nowS != null && peakS >= 6 && peakS - nowS >= 2) {
+        valueHtml += `<span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);"> · peaks ~${peakS}/10 then (${nowS}/10 now)</span>`;
+      }
     }
   }
   return `<div style="padding:0 16px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -3447,8 +3455,11 @@ function updateBreakIndicators(forecast) {
     if (nameEl) nameEl.textContent = breakBtnLabel(b);
     const scoreEl = document.getElementById(`chipScore${i}`);
     if (scoreEl) { scoreEl.textContent = score; scoreEl.style.color = scoreColor(score); }
+    const nowS = liveBreakScore(b);
     const btn = document.getElementById(`btn${i}`);
-    if (btn) btn.title = score >= 7 ? 'Firing!' : score >= 5 ? 'Decent conditions' : 'Not ideal';
+    if (btn) btn.title = score >= 7
+      ? ((nowS != null && nowS >= 7) ? 'Firing now' : 'Peaks later today — poor right now')
+      : score >= 5 ? 'Decent conditions' : 'Not ideal';
   });
 
   // Best break banner — prefer non-advanced breaks unless no good alternative
@@ -3461,7 +3472,8 @@ function updateBreakIndicators(forecast) {
   const pick = (bestNonAdv.score >= bestAll.score - 2) ? bestNonAdv : bestAll;
   // Only recommend a best break when it's actually worth it (score above 4).
   _bestPick = (pick.b && pick.score > 4)
-    ? { idx: pick.idx, score: pick.score, name: pick.b.name, adv: !!pick.b.advanced }
+    ? { idx: pick.idx, score: pick.score, name: pick.b.name, adv: !!pick.b.advanced,
+        nowScore: liveBreakScore(pick.b), window: computeBestWindow(0, pick.b) }
     : null;
   // Highlight + star the best break in the selector chips (matches the banner pick)
   BREAKS.forEach((_, i) => {
@@ -3772,9 +3784,16 @@ function renderBestBreakBanner() {
     banner.onclick = null;
     return;
   }
-  const { idx, score, name, adv } = _bestPick;
-  const label = score >= 8 ? '🔥 Firing' : score >= 5 ? '✓ Best option' : '★ Best break';
-  banner.innerHTML = `<span>${label}: ${name}${adv ? ' · advanced' : ''}</span><span style="float:right;opacity:0.8;">Go →</span>`;
+  const { idx, score, name, adv, nowScore, window } = _bestPick;
+  const firingNow = nowScore != null && nowScore >= 7;
+  // When the pick's peak is later today (poor right now), say so + show the window
+  // rather than implying it's firing this minute.
+  const winStr = (window && !firingNow) ? ` ${fmtHourShort(window.start)}–${fmtHourShort(window.end)}` : '';
+  let label;
+  if (score >= 8)      label = firingNow ? '🔥 Firing' : '🔥 Fires later today';
+  else if (score >= 5) label = firingNow ? '✓ Good now' : '✓ Best later today';
+  else                 label = '★ Best break';
+  banner.innerHTML = `<span>${label}: ${name}${winStr}${adv ? ' · advanced' : ''}</span><span style="float:right;opacity:0.8;">Go →</span>`;
   banner.style.cursor = 'pointer';
   banner.onclick = () => {
     setBreak(idx, true);
@@ -5235,7 +5254,7 @@ function renderForecast(forecast, tideData, swellData) {
 function renderTides(tideData) {
   const container = document.getElementById('tidesContainer');
   if (!tideData || !tideData.tides || tideData.tides.length === 0) {
-    container.innerHTML = '<div style="padding:20px; color: var(--muted); font-family: DM Mono, monospace; font-size:12px;">No tide data available</div>';
+    container.innerHTML = '<div style="padding:20px; color: var(--muted); font-family: DM Mono, monospace; font-size:12px; line-height:1.5;">⚠️ Tides temporarily unavailable<br><span style="opacity:0.7;">The tide forecast source is offline. This usually clears on its own — try again later.</span></div>';
     return;
   }
 
@@ -5247,6 +5266,15 @@ function renderTides(tideData) {
   });
 
   container.innerHTML = '';
+
+  // Clear indicator when tides come from the approximate fallback source
+  // (official QLD gauge predictions were unavailable).
+  if (tideData.degraded && tideData.source === 'open-meteo') {
+    const banner = document.createElement('div');
+    banner.style.cssText = 'padding:8px 12px; margin-bottom:10px; border-radius:8px; background:rgba(255,180,60,0.12); border:1px solid rgba(255,180,60,0.35); color:#ffc14d; font-family:DM Mono, monospace; font-size:11px; line-height:1.4;';
+    banner.innerHTML = '≈ Approximate tides — official QLD source offline. Times are reliable; heights are estimated.';
+    container.appendChild(banner);
+  }
   Object.entries(byDate).slice(0, 3).forEach(([date, entries]) => {
     const parts = date.split('/');
     const d = new Date(parts[2], parts[1]-1, parts[0]);
