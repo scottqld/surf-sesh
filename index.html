@@ -1492,7 +1492,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '22.6';
+const APP_VERSION = '22.7';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -4930,6 +4930,26 @@ function omWindDirForDay(dayOffset, hour = 8) {
   return (deg != null) ? degToCompass(deg) : null;
 }
 
+// Coastal surf wind RIGHT NOW from the Open-Meteo hourly outlook (_windOutlook)
+// at the current Brisbane hour — the SAME source the live score, the "YOUR READ"
+// block and the THROUGH THE DAY timeline use. Shared by captureConditions and the
+// NOW card so the card headline can never contradict its own rating. null when the
+// outlook has no row for this hour (caller falls back to BOM text).
+function coastalWindNow() {
+  const wo = _windOutlook;
+  if (!wo || !wo.time) return null;
+  const target = `${getBrisbaneDateStr(0)}T${String(getBrisbaneHour()).padStart(2, '0')}:00`;
+  const i = wo.time.indexOf(target);
+  if (i < 0) return null;
+  const deg = wo.wind_direction_10m?.[i];
+  if (deg == null) return null;
+  return {
+    dir:  degToCompass(deg),
+    kmh:  wo.wind_speed_10m?.[i] != null ? Math.round(wo.wind_speed_10m[i]) : null,
+    gust: wo.wind_gusts_10m?.[i]  != null ? Math.round(wo.wind_gusts_10m[i])  : null,
+  };
+}
+
 // Daytime wind summary from the SAME Open-Meteo hourly the "THROUGH THE DAY" row
 // uses (hours 6–18), so the forecast day header can never contradict that row
 // (the old header read the raw BOM text, which leads with the overnight wind and
@@ -5140,14 +5160,24 @@ function renderForecast(forecast, tideData, swellData) {
         </div>`
       : '';
 
-    // Wind — real-time Tewantin AWS preferred, BOM forecast text as fallback
-    const obsWind = cachedData.wind;
-    const wp      = current.windParsed;
-    const windDir = (obsWind && !obsWind.error && obsWind.wind_dir) ? obsWind.wind_dir
-                  : wp?.dir || extractDir(shortDir(current.winds));
-    const windKmh = (obsWind && !obsWind.error && obsWind.wind_kmh != null) ? obsWind.wind_kmh
-                  : wp?.kmh ?? null;
-    const windGust = (obsWind && !obsWind.error && obsWind.gust_kmh != null) ? obsWind.gust_kmh : null;
+    // Wind — the coastal Open-Meteo model at the current hour: the SAME source the
+    // live rating, "YOUR READ" and the THROUGH THE DAY row use, so this headline can
+    // never contradict its own score. The inland Tewantin AWS channels down the
+    // river valley and reads very differently from the surf coast, so it's shown
+    // only as a small, clearly-subordinate "inland obs" note, never as the surf wind.
+    const cw       = coastalWindNow();
+    const wp       = current.windParsed;
+    const windDir  = cw?.dir ?? wp?.dir ?? extractDir(shortDir(current.winds));
+    const windKmh  = cw?.kmh ?? wp?.kmh ?? null;
+    const windGust = cw?.gust ?? null;
+    const obsWind  = cachedData.wind;
+    const obsDir   = obsWind && !obsWind.error ? obsWind.wind_dir : null;
+    // Only surface the inland obs when it carries a real compass direction (the AWS
+    // reports "-"/"VRB"/calm on light days, which tells the surfer nothing) and it
+    // actually differs from the coastal headline.
+    const obsNote  = (obsDir && /^[NESW]{1,3}$/.test(obsDir) && obsDir !== windDir)
+      ? `<div style="font-family:'DM Mono',monospace;font-size:8px;color:var(--muted);opacity:0.6;margin-top:2px;">inland obs ${obsDir}${obsWind.wind_kmh != null ? ' ' + obsWind.wind_kmh + 'km/h' : ''}</div>`
+      : '';
 
     const compactDay = (current.day || '')
       .replace(/^forecast for /i, '')
@@ -5175,6 +5205,7 @@ function renderForecast(forecast, tideData, swellData) {
               ${dirArrow(windDir, 24, 'var(--accent)')}
               <span>${windDir || '—'}${windKmh ? ' ' + windKmh + '<small style="font-size:0.5em;">km/h</small>' : ''}</span>
             </div>
+            ${obsNote}
             <div class="condition-sub" id="windOutlook"></div>
           </div>
           <div style="padding:10px 12px;border-top:1px solid rgba(0,229,160,0.15);border-right:1px solid rgba(0,229,160,0.15);">
@@ -6377,17 +6408,8 @@ function captureConditions(b) {
   // and reads very differently from the surf coast, which was recording misleading
   // directions (e.g. a coastal NNW logged as a near-calm NNE). The raw station
   // observation is still kept under `obsWind` for reference.
-  let windDir = null, windKmh = null, windGust = null;
-  const wo = _windOutlook;
-  if (wo && wo.time) {
-    const tStr = `${getBrisbaneDateStr(0)}T${String(getBrisbaneHour()).padStart(2, '0')}:00`;
-    const wi = wo.time.indexOf(tStr);
-    if (wi >= 0) {
-      if (wo.wind_direction_10m?.[wi] != null) windDir  = degToCompass(wo.wind_direction_10m[wi]);
-      if (wo.wind_speed_10m?.[wi] != null)     windKmh  = Math.round(wo.wind_speed_10m[wi]);
-      if (wo.wind_gusts_10m?.[wi] != null)     windGust = Math.round(wo.wind_gusts_10m[wi]);
-    }
-  }
+  const cw = coastalWindNow();
+  let windDir = cw?.dir ?? null, windKmh = cw?.kmh ?? null, windGust = cw?.gust ?? null;
   if (!windDir) { windDir = wp?.dir || extractDir(shortDir(today.winds || '')); windKmh = windKmh ?? (wp?.kmh ?? null); }
   const obsWind = (obs && !obs.error && obs.wind_dir)
     ? { dir: obs.wind_dir, kmh: obs.wind_kmh ?? null, gust: obs.gust_kmh ?? null, station: obs.station || null }
