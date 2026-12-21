@@ -1302,6 +1302,8 @@
     <div class="tab-section" id="tab-insights">
       <div class="section-label">UPCOMING MATCHES</div>
       <div id="insightsMatches" style="padding:0 20px 20px;"></div>
+      <div class="section-label">THIS MONTH</div>
+      <div id="insightsCalendar" style="padding:0 20px 20px;"></div>
       <div class="section-label">TIME ON THE WATER</div>
       <div id="insightsTime" style="padding:0 20px 20px;"></div>
       <div class="section-label">FORECAST vs YOU</div>
@@ -1492,7 +1494,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '22.7';
+const APP_VERSION = '22.8';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -8077,6 +8079,66 @@ function _streaks(dayNums) {
   return { longest, current };
 }
 
+// A calendar "picture" of the CURRENT month: every day you surfed is filled (a
+// brighter tint for multi-session days), today is ringed, future days are dimmed.
+// Built from the same dated, mine, surfed sessions the TIME ON THE WATER stats use.
+function _renderMonthCalendar() {
+  const todayStr = getBrisbaneDateStr(0);                 // YYYY-MM-DD (Brisbane)
+  const [y, m, todayDom] = todayStr.split('-').map(Number);
+  const mk = `${y}-${String(m).padStart(2, '0')}`;        // this-month key
+
+  // Surfed days this month -> session count per day-of-month.
+  const dayMap = {};
+  getSessions().forEach(s => {
+    if (!_isMine(s) || s.surfed === false) return;
+    const d = _sessionDate(s);
+    if (!d || d.slice(0, 7) !== mk) return;
+    const dom = Number(d.slice(8, 10));
+    (dayMap[dom] = dayMap[dom] || { n: 0 }).n++;
+  });
+  const surfDays = Object.keys(dayMap).length;
+  const sessN = Object.values(dayMap).reduce((a, v) => a + v.n, 0);
+
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const firstDow = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); // 0=Sun
+  const lead = (firstDow + 6) % 7;                              // Monday-start offset
+
+  const head = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d =>
+    `<div style="text-align:center;font-family:'DM Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:0.5px;padding-bottom:4px;">${d}</div>`
+  ).join('');
+
+  let cells = '';
+  for (let i = 0; i < lead; i++) cells += '<div></div>';
+  for (let dom = 1; dom <= daysInMonth; dom++) {
+    const hit = dayMap[dom];
+    const isToday = dom === todayDom;
+    const isFuture = dom > todayDom;
+    let bg = 'var(--surface2)', fg = 'var(--muted)', weight = '400';
+    if (hit) {
+      bg = hit.n >= 2 ? 'var(--accent)' : 'rgba(0,229,160,0.28)';
+      fg = hit.n >= 2 ? '#04121a' : 'var(--text)';
+      weight = '700';
+    } else if (isFuture) {
+      bg = 'transparent';
+    }
+    const bd = isToday ? '1.5px solid var(--accent2)' : '1px solid transparent';
+    const title = hit ? `${dom} ${_MO[m - 1]} — ${hit.n} session${hit.n > 1 ? 's' : ''}` : '';
+    cells += `<div title="${title}" style="aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:6px;background:${bg};color:${fg};border:${bd};font-family:'DM Mono',monospace;font-size:11px;font-weight:${weight};opacity:${isFuture && !hit ? 0.35 : 1};">${dom}</div>`;
+  }
+
+  const sw = (css) => `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;${css};vertical-align:middle;"></span>`;
+  const caption = surfDays
+    ? `<b>${surfDays}</b> surf day${surfDays > 1 ? 's' : ''} in ${_MO[m - 1]}${sessN > surfDays ? ` · ${sessN} sessions` : ''}`
+    : `No surf logged yet in ${_MO[m - 1]}.`;
+
+  return `<div class="ins-factor">
+    <div class="ins-factor-title">🗓 ${_MO[m - 1].toUpperCase()} ${y}</div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">${head}</div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:2px;">${cells}</div>
+    <div class="ins-legend" style="margin:10px 0 0;">${caption} · ${sw('background:rgba(0,229,160,0.28)')} surfed · ${sw('background:var(--accent)')} 2+ · ${sw('border:1.5px solid var(--accent2)')} today</div>
+  </div>`;
+}
+
 function _renderSurfTime() {
   const toMin = (hhmm) => { if (!hhmm) return null; const [h, m] = String(hhmm).split(':').map(Number); return isNaN(h) ? null : h * 60 + (m || 0); };
   const dur = (s) => { const a = toMin(s.startTime), b = toMin(s.endTime); return (a != null && b != null && b > a) ? b - a : null; };
@@ -8179,7 +8241,9 @@ function renderInsights() {
   const a  = document.getElementById('insightsAccuracy');
   const cE = document.getElementById('insightsConditions');
   const bE = document.getElementById('insightsBoards');
+  const calE = document.getElementById('insightsCalendar');
   if (mE) { try { mE.innerHTML = _renderMatches(); } catch (e) { mE.innerHTML = ''; } }
+  if (calE) { try { calE.innerHTML = _renderMonthCalendar(); } catch (e) { calE.innerHTML = ''; } }
   if (tE) { try { tE.innerHTML = _renderSurfTime(); } catch (e) { tE.innerHTML = ''; } }
   if (a)  a.innerHTML  = _renderAccuracy();
   if (bE) bE.innerHTML = _renderBoards();
