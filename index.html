@@ -1494,7 +1494,7 @@
 
 <script>
 const WORKER_URL = 'https://surf-worker.scottsurf.workers.dev';
-const APP_VERSION = '22.8';
+const APP_VERSION = '22.9';
 const SHOW_WEATHER = false; // weather hidden to reduce clutter — flip to true to restore
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION;
 { const _lv = document.getElementById('lockVersion'); if (_lv) _lv.textContent = 'v' + APP_VERSION; }
@@ -6123,36 +6123,45 @@ function setLogSurfed(on) {
 }
 
 function initLogTab() {
-  // Break picker for the new session reflects the current break
-  renderLogBreakSelect();
+  // Each populate step runs independently: a failure in one (e.g. bad cached data)
+  // must not abort the rest of the form, and — since openLogForm shows the sheet
+  // before calling this — must never prevent the sheet from opening. A thrown error
+  // here used to leave the "LOG A SESSION" button looking dead on tap, with the
+  // console error invisible on a phone.
+  const step = (label, fn) => { try { fn(); } catch (e) { console.error('initLogTab:' + label, e); } };
 
-  // Build 1–10 score picker
-  const picker = document.getElementById('logScorePicker');
-  if (!picker) return;
+  // Reset form state up front so the sheet is always clean and usable even if a
+  // later render step fails.
   _logScore = null;
   _logWaves = null;
   _logSweep = null;
   _logSize  = null;
-  _logCond = 'auto';
-  renderCondPills('logCondPicker', _logCond, 'selectLogCond');
-  setLogSurfed(true);
-  defaultLogTimes();
-  picker.innerHTML = Array.from({ length: 10 }, (_, i) => i + 1).map(n =>
+  _logCond  = 'auto';
+
+  // Build the 1–10 score picker (the one required field) first.
+  const picker = document.getElementById('logScorePicker');
+  if (picker) picker.innerHTML = Array.from({ length: 10 }, (_, i) => i + 1).map(n =>
     `<button class="log-score-btn" id="logScore${n}" onclick="selectLogScore(${n})">${n}</button>`
   ).join('');
-  renderLogWavesPicker();
-  renderPills('logSweepPicker', SWEEP_OPTIONS, _logSweep, 'selectLogSweep');
-  renderPills('logSizePicker',  SIZE_OPTIONS,  _logSize,  'selectLogSize');
-  fillBoardSelect('');
-  cancelAddLogBoard();
+
+  step('break',    () => renderLogBreakSelect());            // reflects the current break
+  step('cond',     () => renderCondPills('logCondPicker', _logCond, 'selectLogCond'));
+  step('surfed',   () => setLogSurfed(true));
+  step('times',    () => defaultLogTimes());
+  step('waves',    () => renderLogWavesPicker());
+  step('sweep',    () => renderPills('logSweepPicker', SWEEP_OPTIONS, _logSweep, 'selectLogSweep'));
+  step('size',     () => renderPills('logSizePicker',  SIZE_OPTIONS,  _logSize,  'selectLogSize'));
+  step('board',    () => fillBoardSelect(''));
+  step('addboard', () => cancelAddLogBoard());
 }
 
 // The log-entry fields live in a bottom-sheet so the Log tab defaults to just the
 // past-sessions list. Opening resets the form (initLogTab) for a fresh entry.
 function openLogForm() {
-  initLogTab();
+  // Open the sheet FIRST so populating the form can never stop it from opening.
   const m = document.getElementById('logFormModal');
   if (m) m.style.display = 'flex';
+  initLogTab();
 }
 function closeLogForm() {
   const m = document.getElementById('logFormModal');
